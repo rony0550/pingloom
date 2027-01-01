@@ -1,0 +1,68 @@
+import cors from 'cors';
+import { rateLimit } from 'express-rate-limit';
+import helmet from 'helmet';
+import type { RequestHandler } from 'express';
+import { getCorsAllowlist, type AppEnv } from '../config/env.ts';
+
+export function createHelmetMiddleware(): RequestHandler {
+  return helmet({
+    // Preview environment renders inside an iframe; disable X-Frame-Options blocking
+    frameguard: false,
+    contentSecurityPolicy: false,
+    crossOriginEmbedderPolicy: false,
+  });
+}
+
+export function createCorsMiddleware(envConfig: AppEnv): RequestHandler {
+  const allowlist = getCorsAllowlist(envConfig);
+
+  return cors({
+    origin: (origin, callback) => {
+      // Allow same-origin / non-browser requests (no Origin header)
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+      if (allowlist.includes(origin) || allowlist.some((allowed) => origin.endsWith('.run.app'))) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error('Origin not allowed by CORS policy'));
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Tenant-Id', 'X-Request-Id'],
+  });
+}
+
+export function createAuthRateLimiter(): RequestHandler {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      success: false,
+      error: {
+        code: 'RATE_LIMIT_EXCEEDED',
+        message: 'Too many requests. Please try again later.',
+      },
+    },
+  });
+}
+
+export function createAiRateLimiter(envConfig: AppEnv): RequestHandler {
+  return rateLimit({
+    windowMs: 60 * 1000,
+    max: envConfig.AI_RATE_LIMIT_MAX_PER_MINUTE,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      success: false,
+      error: {
+        code: 'AI_RATE_LIMIT_EXCEEDED',
+        message: 'Too many AI test requests in one minute. Please wait briefly before retrying.',
+      },
+    },
+  });
+}

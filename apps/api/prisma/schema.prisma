@@ -1,0 +1,1590 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  owner
+  admin
+  manager
+  agent
+  viewer
+}
+
+enum UserStatus {
+  active
+  invited
+  suspended
+}
+
+enum TenantStatus {
+  active
+  suspended
+}
+
+enum SubscriptionPlan {
+  free
+  pro
+  enterprise
+}
+
+enum PaidSubscriptionPlan {
+  pro
+  enterprise
+}
+
+enum TenantMemberRole {
+  owner
+  admin
+  manager
+  agent
+  viewer
+}
+
+enum InvitationStatus {
+  active
+  pending
+  revoked
+}
+
+enum MetaConfigurationStatus {
+  unconfigured
+  partial
+  ready
+}
+
+enum WhatsAppAccountStatus {
+  not_connected
+  connecting
+  pending
+  connected
+  action_required
+  expired
+  disconnected
+  error
+}
+
+enum WhatsAppPhoneStatus {
+  pending
+  verified
+  disconnected
+}
+
+enum WhatsAppPhoneRegistrationStatus {
+  unregistered
+  pending
+  pin_required
+  registered
+  failed
+}
+
+enum OnboardingSessionStatus {
+  created
+  in_progress
+  completed
+  cancelled
+  expired
+  failed
+}
+
+enum WebhookProcessingStatus {
+  received
+  processing
+  processed
+  duplicate
+  unmatched
+  failed
+}
+
+enum AIProviderType {
+  gemini
+  openai
+  anthropic
+  openrouter
+}
+
+enum AIProviderStatus {
+  configured
+  unconfigured
+  disabled
+  error
+}
+
+enum AIBotStatus {
+  draft
+  active
+  paused
+  error
+  archived
+}
+
+enum AIBotType {
+  customer_support
+  sales_assistant
+  lead_generation
+  appointment_assistant
+  general_assistant
+  custom
+}
+
+enum AIBotPersonality {
+  professional
+  friendly
+  concise
+  consultative
+  empathetic
+}
+
+enum AIAssignmentStatus {
+  active
+  inactive
+}
+
+enum AIBotUsageStatus {
+  success
+  error
+}
+
+enum ConversationStatus {
+  open
+  pending
+  resolved
+  closed
+  archived
+}
+
+enum ConversationDirection {
+  inbound
+  outbound
+  system
+}
+
+enum ConversationMessageType {
+  text
+  image
+  audio
+  video
+  document
+  location
+  contacts
+  interactive
+  button
+  template
+  system_notice
+  unsupported
+}
+
+enum ConversationHandlingMode {
+  AI_ACTIVE
+  AI_PAUSED
+  HUMAN_HANDLING
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum MessageProcessingJobStatus {
+  RECEIVED
+  QUEUED
+  PROCESSING
+  AI_GENERATING
+  SENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  SKIPPED
+}
+
+enum ContactOptInStatus {
+  opted_in
+  unknown
+  opted_out
+}
+
+enum OutboundAttemptStatus {
+  pending
+  sent
+  failed
+}
+
+model User {
+  id               String     @id @default(cuid())
+  authUserId       String     @unique
+  email            String     @unique
+  emailVerified    Boolean    @default(false)
+  fullName         String
+  avatarUrl        String?
+  role             UserRole   @default(owner)
+  status           UserStatus @default(active)
+  defaultTenantId  String     @default("")
+  lastLoginAt      DateTime?
+  profileUpdatedAt DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  ownedTenants           Tenant[]                    @relation("TenantOwner")
+  memberships            TenantMember[]
+  notificationPreference UserNotificationPreference?
+  activityEvents         ActivityEvent[]
+  onboardingSessions     WhatsAppOnboardingSession[]
+
+  @@index([authUserId])
+  @@index([email])
+}
+
+model Tenant {
+  id               String           @id @default(cuid())
+  name             String
+  businessName     String?
+  slug             String           @unique
+  ownerId          String
+  status           TenantStatus     @default(active)
+  subscriptionPlan SubscriptionPlan @default(free)
+  businessEmail    String?
+  website          String?
+  country          String?
+  timezone         String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  owner                     User                            @relation("TenantOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  members                   TenantMember[]
+  whatsappAccounts          WhatsAppAccount[]
+  whatsappPhoneNumbers      WhatsAppPhoneNumber[]
+  whatsappCredentials       WhatsAppCredential[]
+  onboardingSessions        WhatsAppOnboardingSession[]
+  webhookEvents             WebhookEvent[]
+  activityEvents            ActivityEvent[]
+  aiBots                    AIBot[]
+  aiBotSettings             AIBotSettings[]
+  aiBotAssignments          AIBotPhoneAssignment[]
+  aiBotUsage                AIBotUsage[]
+  contacts                  Contact[]
+  conversations             Conversation[]
+  conversationMessages      ConversationMessage[]
+  messageProcessingJobs     MessageProcessingJob[]
+  outboundMessageAttempts   OutboundMessageAttempt[]
+  knowledgeBases            KnowledgeBase[]
+  knowledgeSources          KnowledgeSource[]
+  knowledgeChunks           KnowledgeChunk[]
+  aiBotKnowledgeBases       AIBotKnowledgeBase[]
+  automations               Automation[]
+  automationVersions        AutomationVersion[]
+  automationTriggers        AutomationTrigger[]
+  automationExecutions      AutomationExecution[]
+  automationNodeExecs       AutomationNodeExecution[]
+  automationSchedules       AutomationSchedule[]
+  tags                      Tag[]
+  contactTags               ContactTag[]
+  contactCustomFields       ContactCustomField[]
+  contactCustomFieldValues  ContactCustomFieldValue[]
+  contactSegments           ContactSegment[]
+  contactNotes              ContactNote[]
+  contactActivities         ContactActivity[]
+  contactImportJobs         ContactImportJob[]
+  contactImportRows         ContactImportRow[]
+  contactConsents           ContactConsent[]
+  contactAssignments        ContactAssignment[]
+  leadStatusConfigs         TenantLeadStatusConfig[]
+  teamInvitations           TenantInvitation[]
+  conversationAssignments   ConversationAssignment[]
+  assignmentHistory         ConversationAssignmentHistory[]
+  conversationInternalNotes ConversationInternalNote[]
+  conversationHandovers     ConversationHandover[]
+  agentPresences            AgentPresence[]
+  agentNotifications        AgentNotification[]
+  agentNotificationPrefs    AgentNotificationPreference[]
+  billingOrders             BillingOrder[]
+  teamAuditLogs             TeamAuditLog[]
+
+  @@index([ownerId])
+  @@index([slug])
+}
+
+model TenantMember {
+  id               String           @id @default(cuid())
+  tenantId         String
+  userId           String
+  email            String
+  fullName         String
+  role             TenantMemberRole @default(owner)
+  invitationStatus InvitationStatus @default(active)
+  invitationId     String?
+  joinedAt         DateTime         @default(now())
+  createdAt        DateTime         @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId])
+  @@index([tenantId])
+  @@index([userId])
+}
+
+model UserNotificationPreference {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  emailNotifications    Boolean  @default(true)
+  whatsappNotifications Boolean  @default(true)
+  automationAlerts      Boolean  @default(true)
+  billingAlerts         Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ActivityEvent {
+  id        String   @id @default(cuid())
+  tenantId  String
+  actorId   String
+  action    String
+  summary   String
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  actor  User   @relation(fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([actorId])
+}
+
+model MetaAppConfiguration {
+  id                  String                  @id @default(cuid())
+  appId               String                  @unique
+  appName             String
+  graphApiVersion     String
+  configurationStatus MetaConfigurationStatus @default(unconfigured)
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+}
+
+model WhatsAppAccount {
+  id                  String                @id @default(cuid())
+  tenantId            String
+  wabaId              String
+  businessPortfolioId String?
+  displayName         String
+  status              WhatsAppAccountStatus @default(pending)
+  connectionStatus    WhatsAppAccountStatus @default(pending)
+  connectedAt         DateTime?
+  disconnectedAt      DateTime?
+  lastValidatedAt     DateTime?
+  errorMessage        String?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  tenant        Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  phoneNumbers  WhatsAppPhoneNumber[]
+  credentials   WhatsAppCredential[]
+  webhookEvents WebhookEvent[]
+
+  @@unique([tenantId, wabaId])
+  @@index([tenantId])
+  @@index([wabaId])
+}
+
+model WhatsAppPhoneNumber {
+  id                     String                          @id @default(cuid())
+  tenantId               String
+  whatsappAccountId      String
+  phoneNumberId          String
+  displayPhoneNumber     String
+  verifiedName           String
+  qualityRating          String?
+  codeVerificationStatus String?
+  status                 WhatsAppPhoneStatus             @default(pending)
+  registrationStatus     WhatsAppPhoneRegistrationStatus @default(unregistered)
+  pinRequired            Boolean                         @default(false)
+  lastRegisteredAt       DateTime?
+  createdAt              DateTime                        @default(now())
+  updatedAt              DateTime                        @updatedAt
+
+  tenant             Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  whatsappAccount    WhatsAppAccount        @relation(fields: [whatsappAccountId], references: [id], onDelete: Cascade)
+  botAssignments     AIBotPhoneAssignment[]
+  conversations      Conversation[]
+  automations        Automation[]
+  automationTriggers AutomationTrigger[]
+
+  @@unique([whatsappAccountId, phoneNumberId])
+  @@index([tenantId])
+  @@index([whatsappAccountId])
+  @@index([phoneNumberId])
+}
+
+model WhatsAppCredential {
+  id                   String    @id @default(cuid())
+  tenantId             String
+  whatsappAccountId    String    @unique
+  encryptedAccessToken String
+  encryptionIv         String
+  encryptionAuthTag    String
+  encryptionAlgorithm  String    @default("aes-256-gcm")
+  encryptionKeyVersion String    @default("v1")
+  tokenType            String    @default("bearer")
+  tokenExpiresAt       DateTime?
+  lastValidatedAt      DateTime?
+  revokedAt            DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  whatsappAccount WhatsAppAccount @relation(fields: [whatsappAccountId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([whatsappAccountId])
+}
+
+model WhatsAppOnboardingSession {
+  id                  String                  @id @default(cuid())
+  tenantId            String
+  userId              String
+  stateHash           String                  @unique
+  csrfTokenHash       String
+  featureType         String                  @default("whatsapp_embedded_signup")
+  status              OnboardingSessionStatus @default(created)
+  failureReason       String?
+  currentStep         String?
+  wabaId              String?
+  phoneNumberId       String?
+  businessPortfolioId String?
+  expiresAt           DateTime
+  completedAt         DateTime?
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status])
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model WebhookEvent {
+  id                String                  @id @default(cuid())
+  tenantId          String?
+  whatsappAccountId String?
+  eventType         String
+  eventCategory     String                  @default("unknown")
+  eventId           String                  @unique
+  wabaId            String?
+  phoneNumberId     String?
+  matched           Boolean                 @default(true)
+  processingStatus  WebhookProcessingStatus @default(received)
+  payloadSummary    String?
+  errorMessage      String?
+  receivedAt        DateTime                @default(now())
+  processedAt       DateTime?
+
+  tenant          Tenant?          @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  whatsappAccount WhatsAppAccount? @relation(fields: [whatsappAccountId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([whatsappAccountId])
+  @@index([wabaId])
+  @@index([receivedAt])
+}
+
+model AIProviderConfiguration {
+  id                   String           @id @default(cuid())
+  provider             AIProviderType   @unique
+  displayName          String
+  encryptedApiKey      String?
+  encryptionIv         String?
+  encryptionAuthTag    String?
+  encryptionAlgorithm  String           @default("aes-256-gcm")
+  encryptionKeyVersion String           @default("v1")
+  baseUrl              String?
+  defaultModelId       String?
+  availableModelsJson  String?
+  status               AIProviderStatus @default(unconfigured)
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+}
+
+model AIBot {
+  id              String           @id @default(cuid())
+  tenantId        String
+  name            String
+  description     String           @default("")
+  status          AIBotStatus      @default(draft)
+  botType         AIBotType        @default(customer_support)
+  systemPrompt    String
+  language        String           @default("English")
+  personality     AIBotPersonality @default(professional)
+  provider        AIProviderType
+  modelId         String
+  temperature     Float            @default(0.4)
+  maxOutputTokens Int              @default(1024)
+  fallbackMessage String           @default("")
+  welcomeMessage  String           @default("")
+  responseEnabled Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  tenant           Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  settings         AIBotSettings?
+  phoneAssignments AIBotPhoneAssignment[]
+  usageRecords     AIBotUsage[]
+  conversations    Conversation[]
+  knowledgeBases   AIBotKnowledgeBase[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, updatedAt])
+}
+
+model AIBotPhoneAssignment {
+  id                    String             @id @default(cuid())
+  tenantId              String
+  botId                 String
+  whatsappPhoneNumberId String
+  isPrimary             Boolean            @default(true)
+  status                AIAssignmentStatus @default(active)
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bot         AIBot               @relation(fields: [botId], references: [id], onDelete: Cascade)
+  phoneNumber WhatsAppPhoneNumber @relation(fields: [whatsappPhoneNumberId], references: [id], onDelete: Cascade)
+
+  @@unique([botId, whatsappPhoneNumberId])
+  @@index([tenantId, whatsappPhoneNumberId])
+  @@index([botId])
+}
+
+model AIBotSettings {
+  id                       String   @id @default(cuid())
+  tenantId                 String
+  botId                    String   @unique
+  responseLanguage         String   @default("English")
+  detectUserLanguage       Boolean  @default(false)
+  useConversationHistory   Boolean  @default(true)
+  conversationHistoryLimit Int      @default(10)
+  responseDelaySeconds     Int      @default(0)
+  typingIndicatorEnabled   Boolean  @default(true)
+  welcomeMessageEnabled    Boolean  @default(false)
+  fallbackEnabled          Boolean  @default(true)
+  maximumResponseLength    Int      @default(1500)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bot    AIBot  @relation(fields: [botId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+model AIBotUsage {
+  id            String           @id @default(cuid())
+  tenantId      String
+  botId         String
+  provider      AIProviderType
+  modelId       String
+  inputTokens   Int              @default(0)
+  outputTokens  Int              @default(0)
+  estimatedCost Float            @default(0)
+  status        AIBotUsageStatus @default(success)
+  createdAt     DateTime         @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bot    AIBot  @relation(fields: [botId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([botId, createdAt])
+}
+
+model Contact {
+  id                String             @id @default(cuid())
+  tenantId          String
+  phoneNumber       String
+  waId              String?
+  displayName       String?
+  profileName       String?
+  email             String?
+  companyName       String?
+  source            String             @default("whatsapp")
+  location          String?
+  leadStatus        String             @default("NEW")
+  assignedAgentId   String?
+  assignedAgentName String?
+  optInStatus       ContactOptInStatus @default(opted_in)
+  tags              String[]           @default([])
+  customFields      Json?
+  lastSeenAt        DateTime?
+  blockedAt         DateTime?
+  archivedAt        DateTime?
+  notes             String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  tenant               Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  conversations        Conversation[]
+  jobs                 MessageProcessingJob[]
+  automationExecutions AutomationExecution[]
+  contactTags          ContactTag[]
+  customFieldValues    ContactCustomFieldValue[]
+  crmNotes             ContactNote[]
+  activities           ContactActivity[]
+  consent              ContactConsent?
+  assignments          ContactAssignment[]
+
+  @@unique([tenantId, phoneNumber])
+  @@index([tenantId, lastSeenAt])
+  @@index([tenantId, optInStatus])
+  @@index([tenantId, leadStatus])
+  @@index([tenantId, source])
+  @@index([tenantId, assignedAgentId])
+  @@index([tenantId, archivedAt])
+}
+
+model Conversation {
+  id                     String                   @id @default(cuid())
+  tenantId               String
+  botId                  String?
+  whatsappPhoneNumberId  String
+  contactId              String?
+  contactPhoneNumber     String
+  status                 ConversationStatus       @default(open)
+  handlingMode           ConversationHandlingMode @default(AI_ACTIVE)
+  assignedAgentId        String?
+  assignedAgentName      String?
+  unreadCount            Int                      @default(0)
+  lastInboundMessageAt   DateTime?
+  serviceWindowExpiresAt DateTime?
+  lastMessagePreview     String?
+  lastMessageAt          DateTime                 @default(now())
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
+
+  tenant               Tenant                          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bot                  AIBot?                          @relation(fields: [botId], references: [id], onDelete: SetNull)
+  phoneNumber          WhatsAppPhoneNumber             @relation(fields: [whatsappPhoneNumberId], references: [id], onDelete: Cascade)
+  contact              Contact?                        @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  messages             ConversationMessage[]
+  jobs                 MessageProcessingJob[]
+  attempts             OutboundMessageAttempt[]
+  automationExecutions AutomationExecution[]
+  assignment           ConversationAssignment?
+  assignmentHistory    ConversationAssignmentHistory[]
+  internalNotes        ConversationInternalNote[]
+  handovers            ConversationHandover[]
+
+  @@index([tenantId, lastMessageAt])
+  @@index([tenantId, status, handlingMode])
+  @@index([tenantId, assignedAgentId])
+  @@index([tenantId, whatsappPhoneNumberId, contactPhoneNumber])
+  @@index([botId, contactPhoneNumber])
+}
+
+model ConversationMessage {
+  id             String                  @id @default(cuid())
+  tenantId       String
+  conversationId String
+  direction      ConversationDirection
+  messageType    ConversationMessageType @default(text)
+  content        String
+  metaMessageId  String?                 @unique
+  rawMetadata    Json?
+  deliveryStatus DeliveryStatus?
+  sentAt         DateTime?
+  deliveredAt    DateTime?
+  readAt         DateTime?
+  failedAt       DateTime?
+  failureCode    String?
+  provider       AIProviderType?
+  modelId        String?
+  inputTokens    Int?
+  outputTokens   Int?
+  createdAt      DateTime                @default(now())
+
+  tenant       Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  conversation Conversation             @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  attempts     OutboundMessageAttempt[]
+
+  @@index([tenantId, conversationId, createdAt])
+  @@index([tenantId, direction, deliveryStatus])
+}
+
+model MessageProcessingJob {
+  id                    String                     @id @default(cuid())
+  tenantId              String
+  whatsappAccountId     String
+  whatsappPhoneNumberId String
+  webhookEventId        String                     @unique
+  metaMessageId         String                     @unique
+  conversationId        String?
+  contactId             String?
+  status                MessageProcessingJobStatus @default(RECEIVED)
+  attempts              Int                        @default(0)
+  errorCode             String?
+  errorMessage          String?
+  startedAt             DateTime?
+  completedAt           DateTime?
+  createdAt             DateTime                   @default(now())
+  updatedAt             DateTime                   @updatedAt
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  contact      Contact?      @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, status, createdAt])
+  @@index([conversationId])
+}
+
+model OutboundMessageAttempt {
+  id             String                @id @default(cuid())
+  tenantId       String
+  conversationId String
+  messageId      String
+  attemptNumber  Int                   @default(1)
+  status         OutboundAttemptStatus @default(pending)
+  metaMessageId  String?
+  errorCode      String?
+  errorMessage   String?
+  createdAt      DateTime              @default(now())
+
+  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  conversation Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  message      ConversationMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, messageId, attemptNumber])
+  @@index([conversationId, createdAt])
+}
+
+enum KnowledgeBaseCategory {
+  products
+  services
+  pricing
+  faqs
+  policies
+  company_info
+  support
+  custom
+}
+
+enum KnowledgeBaseStatus {
+  active
+  archived
+}
+
+enum KnowledgeSourceType {
+  pdf
+  docx
+  txt
+  csv
+  xlsx
+  markdown
+  url
+}
+
+enum KnowledgeProcessingStatus {
+  pending
+  processing
+  completed
+  failed
+}
+
+model KnowledgeBase {
+  id          String                @id @default(cuid())
+  tenantId    String
+  name        String
+  description String                @default("")
+  category    KnowledgeBaseCategory @default(custom)
+  status      KnowledgeBaseStatus   @default(active)
+  isDefault   Boolean               @default(false)
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+
+  tenant         Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sources        KnowledgeSource[]
+  chunks         KnowledgeChunk[]
+  botAssignments AIBotKnowledgeBase[]
+
+  @@index([tenantId])
+  @@index([tenantId, category])
+}
+
+model KnowledgeSource {
+  id                  String                    @id @default(cuid())
+  tenantId            String
+  knowledgeBaseId     String
+  title               String
+  sourceType          KnowledgeSourceType       @default(txt)
+  rawContent          String?
+  fileName            String?
+  originalFileName    String?
+  mimeType            String?
+  fileSize            Int?
+  fileUrl             String?
+  storageKey          String?
+  sourceUrl           String?
+  processingStatus    KnowledgeProcessingStatus @default(pending)
+  processingError     String?
+  extractedTextLength Int                       @default(0)
+  chunkCount          Int                       @default(0)
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+
+  tenant        Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  knowledgeBase KnowledgeBase    @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade)
+  chunks        KnowledgeChunk[]
+
+  @@index([tenantId, knowledgeBaseId])
+  @@index([tenantId, processingStatus])
+}
+
+model KnowledgeChunk {
+  id                  String   @id @default(cuid())
+  tenantId            String
+  knowledgeBaseId     String
+  sourceId            String
+  chunkIndex          Int
+  content             String
+  metadata            Json?
+  tokenEstimate       Int      @default(0)
+  embeddingModel      String?
+  embeddingDimensions Int?
+  embedding           Json?
+  createdAt           DateTime @default(now())
+
+  tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  knowledgeBase KnowledgeBase   @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade)
+  source        KnowledgeSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, knowledgeBaseId])
+  @@index([sourceId])
+}
+
+model AIBotKnowledgeBase {
+  id                  String   @id @default(cuid())
+  tenantId            String
+  botId               String
+  knowledgeBaseId     String
+  enabled             Boolean  @default(true)
+  similarityThreshold Float    @default(0.25)
+  topK                Int      @default(5)
+  maxContextChars     Int      @default(4000)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bot           AIBot         @relation(fields: [botId], references: [id], onDelete: Cascade)
+  knowledgeBase KnowledgeBase @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade)
+
+  @@unique([botId, knowledgeBaseId])
+  @@index([tenantId, botId])
+}
+
+// =========================================================================
+// Phase 7 — Visual WhatsApp Automation Workflow Builder Models
+// =========================================================================
+
+enum AutomationStatus {
+  draft
+  active
+  paused
+  archived
+}
+
+enum AutomationTriggerType {
+  trigger_inbound_message
+  trigger_keyword_match
+  trigger_new_contact
+  trigger_button_reply
+  trigger_schedule
+  trigger_contact_created
+  trigger_contact_updated
+  trigger_contact_tag_added
+  trigger_contact_tag_removed
+  trigger_lead_status_changed
+}
+
+enum AutomationExecutionStatus {
+  PENDING
+  RUNNING
+  WAITING
+  COMPLETED
+  FAILED
+  CANCELLED
+  TIMED_OUT
+}
+
+enum AutomationNodeExecutionStatus {
+  PENDING
+  RUNNING
+  WAITING
+  COMPLETED
+  FAILED
+  SKIPPED
+}
+
+enum AutomationScheduleStatus {
+  PENDING
+  EXECUTED
+  CANCELLED
+  FAILED
+}
+
+model Automation {
+  id                    String                @id @default(cuid())
+  tenantId              String
+  name                  String
+  description           String                @default("")
+  status                AutomationStatus      @default(draft)
+  triggerType           AutomationTriggerType @default(trigger_inbound_message)
+  whatsappPhoneNumberId String?
+  priority              Int                   @default(100)
+  activeVersionId       String?
+  latestVersionNumber   Int                   @default(0)
+  draftDefinition       Json
+  executionCount        Int                   @default(0)
+  lastExecutedAt        DateTime?
+  createdBy             String
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  tenant         Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  phoneNumber    WhatsAppPhoneNumber?      @relation(fields: [whatsappPhoneNumberId], references: [id], onDelete: SetNull)
+  versions       AutomationVersion[]
+  triggers       AutomationTrigger[]
+  executions     AutomationExecution[]
+  nodeExecutions AutomationNodeExecution[]
+  schedules      AutomationSchedule[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, priority])
+  @@index([whatsappPhoneNumberId])
+}
+
+model AutomationVersion {
+  id            String   @id @default(cuid())
+  tenantId      String
+  automationId  String
+  versionNumber Int
+  definition    Json
+  checksum      String
+  isPublished   Boolean  @default(true)
+  publishedBy   String
+  publishedAt   DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  tenant     Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  automation Automation            @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  triggers   AutomationTrigger[]
+  executions AutomationExecution[]
+
+  @@unique([automationId, versionNumber])
+  @@index([tenantId, automationId])
+}
+
+model AutomationTrigger {
+  id                    String                @id @default(cuid())
+  tenantId              String
+  automationId          String
+  versionId             String
+  triggerType           AutomationTriggerType
+  whatsappPhoneNumberId String?
+  keywords              String[]              @default([])
+  matchType             String?
+  caseSensitive         Boolean               @default(false)
+  buttonIds             String[]              @default([])
+  isActive              Boolean               @default(true)
+  priority              Int                   @default(100)
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  automation  Automation           @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  version     AutomationVersion    @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  phoneNumber WhatsAppPhoneNumber? @relation(fields: [whatsappPhoneNumberId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, isActive, priority])
+  @@index([automationId])
+}
+
+model AutomationExecution {
+  id                    String                    @id @default(cuid())
+  tenantId              String
+  automationId          String
+  versionId             String
+  triggerEventId        String
+  triggerType           AutomationTriggerType
+  conversationId        String?
+  contactId             String?
+  whatsappPhoneNumberId String?
+  isTestRun             Boolean                   @default(false)
+  status                AutomationExecutionStatus @default(PENDING)
+  currentNodeId         String?
+  stepCount             Int                       @default(0)
+  contextSnapshot       Json
+  errorCode             String?
+  errorMessage          String?
+  startedAt             DateTime                  @default(now())
+  completedAt           DateTime?
+  createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
+
+  tenant         Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  automation     Automation                @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  version        AutomationVersion         @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  conversation   Conversation?             @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  contact        Contact?                  @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  nodeExecutions AutomationNodeExecution[]
+  schedules      AutomationSchedule[]
+
+  @@unique([tenantId, automationId, triggerEventId])
+  @@index([tenantId, automationId, createdAt])
+  @@index([tenantId, status])
+}
+
+model AutomationNodeExecution {
+  id             String                        @id @default(cuid())
+  tenantId       String
+  executionId    String
+  automationId   String
+  nodeId         String
+  nodeType       String
+  nodeLabel      String
+  stepOrder      Int
+  status         AutomationNodeExecutionStatus @default(PENDING)
+  selectedBranch String?
+  inputSnapshot  Json?
+  outputSnapshot Json?
+  durationMs     Int                           @default(0)
+  errorMessage   String?
+  startedAt      DateTime                      @default(now())
+  completedAt    DateTime?
+
+  tenant     Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  execution  AutomationExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+  automation Automation          @relation(fields: [automationId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, executionId, stepOrder])
+  @@index([automationId])
+}
+
+model AutomationSchedule {
+  id             String                   @id @default(cuid())
+  tenantId       String
+  automationId   String
+  executionId    String
+  nodeId         String
+  nextRunAt      DateTime
+  status         AutomationScheduleStatus @default(PENDING)
+  jobId          String?
+  deferredReason String?
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+
+  tenant     Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  automation Automation          @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  execution  AutomationExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status, nextRunAt])
+  @@index([executionId])
+}
+
+// =========================================================================
+// Phase 8 — Contact Management & CRM Models
+// =========================================================================
+
+enum CustomFieldType {
+  text
+  number
+  email
+  phone
+  date
+  boolean
+  single_select
+  multi_select
+  url
+}
+
+enum ImportJobStatus {
+  pending
+  processing
+  completed
+  failed
+}
+
+model Tag {
+  id          String   @id @default(cuid())
+  tenantId    String
+  name        String
+  slug        String
+  color       String   @default("#047857")
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contactTags ContactTag[]
+
+  @@unique([tenantId, slug])
+  @@index([tenantId, name])
+}
+
+model ContactTag {
+  id        String   @id @default(cuid())
+  tenantId  String
+  contactId String
+  tagId     String
+  createdAt DateTime @default(now())
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  tag     Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, contactId, tagId])
+  @@index([tenantId, tagId])
+  @@index([tenantId, contactId])
+}
+
+model ContactCustomField {
+  id           String          @id @default(cuid())
+  tenantId     String
+  fieldKey     String
+  label        String
+  fieldType    CustomFieldType @default(text)
+  required     Boolean         @default(false)
+  description  String?
+  defaultValue String?
+  options      String[]        @default([])
+  displayOrder Int             @default(0)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  tenant Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  values ContactCustomFieldValue[]
+
+  @@unique([tenantId, fieldKey])
+  @@index([tenantId, displayOrder])
+}
+
+model ContactCustomFieldValue {
+  id        String   @id @default(cuid())
+  tenantId  String
+  contactId String
+  fieldId   String
+  fieldKey  String
+  valueJson String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant  Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact Contact            @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  field   ContactCustomField @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, contactId, fieldId])
+  @@index([tenantId, contactId])
+  @@index([tenantId, fieldKey])
+}
+
+model ContactSegment {
+  id          String   @id @default(cuid())
+  tenantId    String
+  name        String
+  description String?
+  filterRules Json
+  createdBy   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, name])
+}
+
+model ContactNote {
+  id         String   @id @default(cuid())
+  tenantId   String
+  contactId  String
+  authorId   String
+  authorName String
+  content    String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, contactId, createdAt])
+}
+
+model ContactActivity {
+  id           String   @id @default(cuid())
+  tenantId     String
+  contactId    String
+  actorId      String
+  actorType    String   @default("user")
+  actorName    String
+  activityType String
+  summary      String
+  metadata     Json?
+  createdAt    DateTime @default(now())
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, contactId, createdAt])
+}
+
+model ContactImportJob {
+  id            String          @id @default(cuid())
+  tenantId      String
+  fileName      String
+  duplicateMode String          @default("skip")
+  status        ImportJobStatus @default(pending)
+  queueMode     String          @default("synchronous_fallback")
+  totalRows     Int             @default(0)
+  processedRows Int             @default(0)
+  createdCount  Int             @default(0)
+  updatedCount  Int             @default(0)
+  skippedCount  Int             @default(0)
+  failedCount   Int             @default(0)
+  errorSummary  String?
+  createdBy     String
+  createdAt     DateTime        @default(now())
+  completedAt   DateTime?
+  updatedAt     DateTime        @updatedAt
+
+  tenant Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rows   ContactImportRow[]
+
+  @@index([tenantId, createdAt])
+}
+
+model ContactImportRow {
+  id           String   @id @default(cuid())
+  tenantId     String
+  jobId        String
+  rowNumber    Int
+  phoneNumber  String?
+  status       String
+  contactId    String?
+  errorMessage String?
+  createdAt    DateTime @default(now())
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  job    ContactImportJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, jobId, rowNumber])
+}
+
+model ContactConsent {
+  id              String             @id @default(cuid())
+  tenantId        String
+  contactId       String             @unique
+  optInStatus     ContactOptInStatus @default(unknown)
+  optInSource     String?
+  optInTimestamp  DateTime?
+  optOutTimestamp DateTime?
+  optOutReason    String?
+  suppressed      Boolean            @default(false)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, optInStatus])
+}
+
+model ContactAssignment {
+  id               String   @id @default(cuid())
+  tenantId         String
+  contactId        String
+  assignedToUserId String
+  assignedByUserId String
+  assignedToName   String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, contactId])
+  @@index([tenantId, assignedToUserId])
+}
+
+model TenantLeadStatusConfig {
+  id        String   @id @default(cuid())
+  tenantId  String
+  stages    Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId])
+}
+
+// =========================================================================
+// Phase 9 — Team Management, Multi-Agent & Shared Inbox Models
+// =========================================================================
+
+enum InvitationRecordStatus {
+  pending
+  accepted
+  revoked
+  expired
+}
+
+enum AssignmentMode {
+  manual
+  round_robin
+  least_active
+}
+
+enum HandoverAction {
+  ai_paused
+  human_takeover
+  resume_ai
+}
+
+enum AgentPresenceStatus {
+  online
+  offline
+  busy
+  away
+}
+
+enum NotificationCategory {
+  assignment
+  mention
+  handover
+  invitation
+  system
+}
+
+model TenantInvitation {
+  id        String                 @id @default(cuid())
+  tenantId  String
+  email     String
+  role      TenantMemberRole       @default(agent)
+  tokenHash String                 @unique
+  status    InvitationRecordStatus @default(pending)
+  expiresAt DateTime
+  invitedBy String
+  createdAt DateTime               @default(now())
+  updatedAt DateTime               @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status])
+  @@index([tenantId, email])
+}
+
+model ConversationAssignment {
+  id             String         @id @default(cuid())
+  tenantId       String
+  conversationId String         @unique
+  agentId        String
+  agentName      String?
+  assignedBy     String
+  assignmentMode AssignmentMode @default(manual)
+  assignedAt     DateTime       @default(now())
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, agentId])
+}
+
+model ConversationAssignmentHistory {
+  id              String   @id @default(cuid())
+  tenantId        String
+  conversationId  String
+  previousAgentId String?
+  newAgentId      String?
+  changedBy       String
+  reason          String?
+  createdAt       DateTime @default(now())
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, conversationId, createdAt])
+}
+
+model ConversationInternalNote {
+  id             String   @id @default(cuid())
+  tenantId       String
+  conversationId String
+  authorId       String
+  authorName     String
+  content        String
+  mentions       String[] @default([])
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, conversationId, createdAt])
+}
+
+model ConversationHandover {
+  id             String         @id @default(cuid())
+  tenantId       String
+  conversationId String
+  action         HandoverAction
+  actorId        String
+  actorName      String
+  reason         String?
+  createdAt      DateTime       @default(now())
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, conversationId, createdAt])
+}
+
+model AgentPresence {
+  id              String              @id @default(cuid())
+  tenantId        String
+  userId          String
+  status          AgentPresenceStatus @default(offline)
+  lastHeartbeatAt DateTime            @default(now())
+  assignedCount   Int                 @default(0)
+  openCount       Int                 @default(0)
+  updatedAt       DateTime            @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId])
+  @@index([tenantId, status])
+}
+
+model AgentNotification {
+  id          String               @id @default(cuid())
+  tenantId    String
+  userId      String
+  title       String
+  message     String
+  category    NotificationCategory @default(system)
+  referenceId String?
+  read        Boolean              @default(false)
+  createdAt   DateTime             @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId, read, createdAt])
+}
+
+model AgentNotificationPreference {
+  id               String   @id @default(cuid())
+  tenantId         String
+  userId           String
+  emailAlerts      Boolean  @default(true)
+  inAppAlerts      Boolean  @default(true)
+  mentionAlerts    Boolean  @default(true)
+  assignmentAlerts Boolean  @default(true)
+  updatedAt        DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId])
+}
+
+// =========================================================================
+// Phase 10 — Payoza Billing Orders, Team Audit Logs & Platform Super Admin
+// =========================================================================
+
+enum BillingOrderStatus {
+  awaiting_otp
+  otp_generated
+  otp_verified
+  paid
+  expired
+  locked
+  failed
+}
+
+model BillingOrder {
+  id              String               @id @default(cuid())
+  tenantId        String
+  userId          String
+  customerEmail   String
+  planId          PaidSubscriptionPlan
+  serviceName     String
+  amountUsd       String
+  amountMinor     Int
+  currency        String               @default("USD")
+  provider        String               @default("payoza")
+  payozaRequestId String
+  status          BillingOrderStatus   @default(awaiting_otp)
+  otpExpiresAtUtc DateTime?
+  expiresAtUtc    DateTime?
+  paymentId       String?
+  transactionId   String?
+  receiptNumber   String?
+  webhookStatus   String?
+  lastError       String?
+  settledAt       DateTime?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([payozaRequestId])
+}
+
+model TeamAuditLog {
+  id        String   @id @default(cuid())
+  tenantId  String
+  actorId   String
+  actorName String
+  action    String
+  summary   String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+}
+
+model PlatformAdmin {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  uid          String?
+  source       String
+  addedByEmail String
+  createdAt    DateTime @default(now())
+}
+
+model PlatformSettings {
+  id                 String           @id @default(cuid())
+  allowNewSignups    Boolean          @default(true)
+  maintenanceMode    Boolean          @default(false)
+  defaultPlan        SubscriptionPlan @default(free)
+  announcementBanner String           @default("")
+  updatedBy          String
+  updatedAt          DateTime         @updatedAt
+}
+
+model PlatformAuditLog {
+  id         String   @id @default(cuid())
+  actorUid   String
+  actorEmail String
+  action     String
+  targetType String
+  targetId   String
+  summary    String
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}

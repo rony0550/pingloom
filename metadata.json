@@ -1,0 +1,8 @@
+{
+  "name": "RelayDesk — Multi-Tenant WhatsApp Automation SaaS",
+  "description": "Multi-tenant WhatsApp Business automation platform foundation with tenant isolation, Supabase authentication, and Meta Cloud API readiness.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
