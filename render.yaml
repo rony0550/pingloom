@@ -12,7 +12,7 @@ services:
     branch: main
     autoDeployTrigger: commit
     healthCheckPath: /api/v1/health
-    buildCommand: bun install --frozen-lockfile && bunx prisma generate && bunx prisma migrate deploy && bun run build
+    buildCommand: bun install --frozen-lockfile && bunx prisma migrate deploy && bun run build
     startCommand: bun run start
     envVars:
       - key: NODE_ENV
