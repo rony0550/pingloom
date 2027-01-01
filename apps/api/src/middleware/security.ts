@@ -16,6 +16,9 @@ export function createHelmetMiddleware(): RequestHandler {
 export function createCorsMiddleware(envConfig: AppEnv): RequestHandler {
   const allowlist = getCorsAllowlist(envConfig);
 
+  // Hosting platforms with dynamic subdomains are trusted automatically.
+  const trustedSuffixes = ['.run.app', '.onrender.com'];
+
   return cors({
     origin: (origin, callback) => {
       // Allow same-origin / non-browser requests (no Origin header)
@@ -23,11 +26,17 @@ export function createCorsMiddleware(envConfig: AppEnv): RequestHandler {
         callback(null, true);
         return;
       }
-      if (allowlist.includes(origin) || allowlist.some((allowed) => origin.endsWith('.run.app'))) {
+      if (
+        allowlist.includes(origin) ||
+        trustedSuffixes.some((suffix) => origin.endsWith(suffix))
+      ) {
         callback(null, true);
         return;
       }
-      callback(new Error('Origin not allowed by CORS policy'));
+      // Do not throw: a rejected origin simply gets no CORS headers. Throwing
+      // here would surface as a 500 for plain asset requests (e.g. the CSS/JS
+      // files Vite tags with `crossorigin`), breaking the deployed app.
+      callback(null, false);
     },
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
