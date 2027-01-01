@@ -175,6 +175,8 @@ export async function launchMetaEmbeddedSignupV4(params: {
       if (settled) return;
       settled = true;
       cleanup();
+      // [TEMP DEBUG] remove once Embedded Signup connection is verified.
+      console.info('[MetaES] settle', result);
       resolve(result);
     };
 
@@ -192,10 +194,10 @@ export async function launchMetaEmbeddedSignupV4(params: {
     };
 
     const handleMessage = (event: MessageEvent) => {
+      // [TEMP DEBUG] remove once Embedded Signup connection is verified.
+      console.info('[MetaES] postMessage', { origin: event.origin, data: event.data });
+
       if (!TRUSTED_META_ORIGINS.has(event.origin)) {
-        return;
-      }
-      if (typeof event.data !== 'string') {
         return;
       }
 
@@ -213,8 +215,12 @@ export async function launchMetaEmbeddedSignupV4(params: {
       };
 
       try {
-        parsed = JSON.parse(event.data);
+        parsed = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
       } catch {
+        return;
+      }
+
+      if (!parsed || typeof parsed !== 'object') {
         return;
       }
 
@@ -283,6 +289,8 @@ export async function launchMetaEmbeddedSignupV4(params: {
     try {
       fb.login(
         (response) => {
+          // [TEMP DEBUG] remove once Embedded Signup connection is verified.
+          console.info('[MetaES] fb.login response', response);
           if (settled) return;
 
           if (response?.authResponse?.code) {
