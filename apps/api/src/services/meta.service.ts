@@ -67,6 +67,10 @@ export interface MetaApiService {
     wabaId: string,
     accessToken: string,
   ): Promise<MetaConnectionValidationResult>;
+  fetchBusinessProfilePictureUrl(
+    phoneNumberId: string,
+    accessToken: string,
+  ): Promise<string | null>;
   verifyWebhookChallenge(params: {
     mode?: string;
     verifyToken?: string;
@@ -582,6 +586,33 @@ export class MetaWhatsAppService implements MetaApiService {
         status: 'error',
         errorMessage: error instanceof Error ? error.message : 'Unable to validate Meta connection.',
       };
+    }
+  }
+
+  /**
+   * Fetches the WhatsApp Business profile picture URL for a phone number via the
+   * official Cloud API. Note: Meta only exposes the business's own profile picture —
+   * customer/contact avatars are not available through the official API.
+   */
+  async fetchBusinessProfilePictureUrl(
+    phoneNumberId: string,
+    accessToken: string,
+  ): Promise<string | null> {
+    try {
+      const url = `${this.graphBaseUrl}/${encodeURIComponent(
+        phoneNumberId,
+      )}/whatsapp_business_profile?fields=profile_picture_url`;
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      const json = safeJsonParse<{ data?: Array<{ profile_picture_url?: string }> }>(
+        await res.text(),
+      );
+      if (!res.ok) return null;
+      return json?.data?.[0]?.profile_picture_url ?? null;
+    } catch {
+      return null;
     }
   }
 

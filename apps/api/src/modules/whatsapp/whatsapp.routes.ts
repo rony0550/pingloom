@@ -22,6 +22,8 @@ import { logStructured } from '../../utils/logger.ts';
 import type { WhatsAppQueueService } from './services/whatsapp-queue.service.ts';
 
 const ONBOARDING_SESSION_TTL_MS = 15 * 60 * 1000;
+const BUSINESS_PROFILE_PICTURE_TTL_MS = 10 * 60 * 1000;
+const businessProfilePictureCache = new Map<string, { url: string | null; expiresAt: number }>();
 
 function sha256Hex(value: string): string {
   return crypto.createHash('sha256').update(value).digest('hex');
@@ -839,6 +841,82 @@ export function createWhatsAppRouter(
             valid: validation.valid,
             account: updatedAccount,
           },
+          requestId: req.requestId,
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Fetch the business's own WhatsApp profile picture (official Cloud API).
+  router.get(
+    '/accounts/:accountId/profile-picture',
+    requireAuth,
+    requireTenant,
+    async (req, res, next) => {
+      try {
+        const tenant = req.tenant!;
+        const accountId = String(req.params.accountId);
+        const token = req.auth!.rawToken;
+
+        const cached = businessProfilePictureCache.get(accountId);
+        if (cached && cached.expiresAt > Date.now()) {
+          res.status(200).json({
+            success: true,
+            data: { profilePictureUrl: cached.url },
+            requestId: req.requestId,
+          });
+          return;
+        }
+
+        const account = await store.getWhatsAppAccountById(tenant.id, accountId, token);
+        if (!account || account.tenantId !== tenant.id) {
+          next(new NotFoundError('WhatsApp account not found in this workspace'));
+          return;
+        }
+
+        const cred = await store.getEncryptedWhatsAppCredential(tenant.id, accountId, token);
+        if (!cred || cred.revokedAt) {
+          res.status(200).json({
+            success: true,
+            data: { profilePictureUrl: null },
+            requestId: req.requestId,
+          });
+          return;
+        }
+
+        let phoneNumberId = account.phoneNumberId ?? null;
+        if (!phoneNumberId) {
+          const phoneNumbers = await store.listWhatsAppPhoneNumbers(tenant.id, accountId, token);
+          phoneNumberId = phoneNumbers[0]?.phoneNumberId ?? null;
+        }
+
+        let profilePictureUrl: string | null = null;
+        if (phoneNumberId) {
+          const plaintextToken = decryptCredential(
+            {
+              ciphertext: cred.encryptedAccessToken,
+              iv: cred.encryptionIv,
+              authTag: cred.encryptionAuthTag,
+              algorithm: cred.encryptionAlgorithm,
+            },
+            envConfig.CREDENTIAL_ENCRYPTION_KEY,
+          );
+          profilePictureUrl = await metaService.fetchBusinessProfilePictureUrl(
+            phoneNumberId,
+            plaintextToken,
+          );
+        }
+
+        businessProfilePictureCache.set(accountId, {
+          url: profilePictureUrl,
+          expiresAt: Date.now() + BUSINESS_PROFILE_PICTURE_TTL_MS,
+        });
+
+        res.status(200).json({
+          success: true,
+          data: { profilePictureUrl },
           requestId: req.requestId,
         });
       } catch (error) {

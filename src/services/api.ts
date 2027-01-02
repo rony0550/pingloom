@@ -394,6 +394,13 @@ export const apiClient = {
       phoneNumbers: WhatsAppPhoneNumberSummary[];
     }>(`/api/v1/whatsapp/accounts/${encodeURIComponent(accountId)}/phone-numbers`, { tenantId }),
 
+  getWhatsAppProfilePicture: (accountId: string, tenantId?: string) =>
+    request<{
+      profilePictureUrl: string | null;
+    }>(`/api/v1/whatsapp/accounts/${encodeURIComponent(accountId)}/profile-picture`, {
+      tenantId,
+    }),
+
   validateWhatsAppAccount: (accountId: string, tenantId?: string) =>
     request<{
       valid: boolean;
@@ -555,6 +562,12 @@ export const apiClient = {
 
   archiveAiBot: (botId: string, tenantId?: string) =>
     request<{ bot: AIBotSummary }>(`/api/v1/ai-bots/${encodeURIComponent(botId)}`, {
+      method: 'DELETE',
+      tenantId,
+    }),
+
+  deleteAiBot: (botId: string, tenantId?: string) =>
+    request<{ bot: AIBotSummary }>(`/api/v1/ai-bots/${encodeURIComponent(botId)}/permanent`, {
       method: 'DELETE',
       tenantId,
     }),

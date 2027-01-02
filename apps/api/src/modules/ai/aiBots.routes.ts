@@ -298,6 +298,37 @@ export function createAiBotsRouter(
     },
   );
 
+  router.delete(
+    '/:botId/permanent',
+    requireAuth,
+    requireTenant,
+    requireRole('owner', 'admin', 'manager'),
+    async (req, res, next) => {
+      try {
+        const tenantId = req.tenant!.id;
+        const botId = String(req.params.botId);
+        const token = req.auth!.rawToken;
+
+        const bot = await store.deleteAIBot(tenantId, botId, token);
+        await store.recordActivityEvent(
+          tenantId,
+          req.auth!.uid,
+          'ai_bot.deleted',
+          `Permanently deleted AI bot "${bot.name}"`,
+          token,
+        );
+
+        res.status(200).json({
+          success: true,
+          data: { bot },
+          requestId: req.requestId,
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
   router.post(
     '/:botId/activate',
     requireAuth,

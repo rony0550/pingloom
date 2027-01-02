@@ -10,6 +10,7 @@ import {
   Plus,
   Search,
   Settings2,
+  Trash2,
 } from 'lucide-react';
 import type {
   AIBotStatus,
@@ -60,6 +61,7 @@ export function AIBotsListPage() {
   const [loading, setLoading] = useState(true);
   const [busyBotId, setBusyBotId] = useState<string | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<AIBotSummary | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AIBotSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -178,6 +180,23 @@ export function AIBotsListPage() {
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to archive bot.');
+    } finally {
+      setBusyBotId(null);
+    }
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!tenant?.id || !deleteTarget) return;
+    setBusyBotId(deleteTarget.id);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiClient.deleteAiBot(deleteTarget.id, tenant.id);
+      setNotice(`Deleted "${deleteTarget.name}" permanently.`);
+      setDeleteTarget(null);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete bot.');
     } finally {
       setBusyBotId(null);
     }
@@ -439,6 +458,18 @@ export function AIBotsListPage() {
                           </Button>
                         </>
                       )}
+                      {canManageBots && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={isBusy}
+                          onClick={() => setDeleteTarget(bot)}
+                          className="whitespace-nowrap text-red-700 hover:bg-red-50 hover:border-red-200"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Delete
+                        </Button>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -479,6 +510,44 @@ export function AIBotsListPage() {
                 disabled={busyBotId === archiveTarget.id}
               >
                 {busyBotId === archiveTarget.id ? 'Archiving...' : 'Archive Bot'}
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-bot-title"
+        >
+          <Card className="w-full max-w-md max-h-[90dvh] overflow-y-auto shadow-lg">
+            <CardHeader>
+              <CardTitle id="delete-bot-title">Delete AI Bot</CardTitle>
+              <CardDescription>
+                Permanently delete{' '}
+                <span className="font-semibold text-slate-900">{deleteTarget.name}</span>? This
+                removes the bot along with its settings, phone assignments, and usage records. This
+                action cannot be undone.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex items-center justify-end gap-2">
+              <Button
+                variant="outline"
+                onClick={() => setDeleteTarget(null)}
+                disabled={busyBotId === deleteTarget.id}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={() => void handleDeleteConfirm()}
+                disabled={busyBotId === deleteTarget.id}
+              >
+                {busyBotId === deleteTarget.id ? 'Deleting...' : 'Delete Bot'}
               </Button>
             </CardContent>
           </Card>

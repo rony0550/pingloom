@@ -476,6 +476,7 @@ export interface DataStore {
     token: string,
   ): Promise<AIBotSummary>;
   archiveAIBot(tenantId: string, botId: string, token: string): Promise<AIBotSummary>;
+  deleteAIBot(tenantId: string, botId: string, token: string): Promise<AIBotSummary>;
   duplicateAIBot(tenantId: string, botId: string, token: string): Promise<AIBotSummary>;
   getAIBotSettings(
     tenantId: string,

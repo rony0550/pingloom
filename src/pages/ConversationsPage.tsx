@@ -16,6 +16,7 @@ import {
   Search,
   Send,
   ShieldAlert,
+  User,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -138,6 +139,7 @@ export function ConversationsPage() {
 
   const [selectedId, setSelectedId] = useState<string | null>(() => searchParams.get('id'));
   const [mobileDetailsOpen, setMobileDetailsOpen] = useState(false);
+  const [businessAvatarUrl, setBusinessAvatarUrl] = useState<string | null>(null);
 
   const [activeConversation, setActiveConversation] = useState<ConversationRecord | null>(null);
   const [activeContact, setActiveContact] = useState<ContactRecord | null>(null);
@@ -163,6 +165,29 @@ export function ConversationsPage() {
     const t = setTimeout(() => setDebouncedSearch(searchInput.trim()), 250);
     return () => clearTimeout(t);
   }, [searchInput]);
+
+  useEffect(() => {
+    if (!tenant?.id) return;
+    let cancelled = false;
+    const loadBusinessAvatar = async () => {
+      try {
+        const { accounts } = await apiClient.getWhatsAppAccounts(tenant.id);
+        const account = accounts.find((a) => a.status === 'connected') ?? accounts[0];
+        if (!account) return;
+        const { profilePictureUrl } = await apiClient.getWhatsAppProfilePicture(
+          account.id,
+          tenant.id,
+        );
+        if (!cancelled) setBusinessAvatarUrl(profilePictureUrl);
+      } catch {
+        // Non-fatal: keep the default avatar icon if the profile picture cannot be loaded.
+      }
+    };
+    void loadBusinessAvatar();
+    return () => {
+      cancelled = true;
+    };
+  }, [tenant?.id]);
 
   const loadConversations = useCallback(async () => {
     if (!tenant?.id) return;
@@ -519,10 +544,23 @@ export function ConversationsPage() {
                       key={conv.id}
                       type="button"
                       onClick={() => selectConversation(conv.id)}
-                      className={`w-full text-left px-3.5 py-3 transition-colors hover:bg-slate-50 ${
+                      className={`w-full text-left px-3.5 py-3 transition-colors hover:bg-slate-50 flex gap-3 ${
                         isSelected ? 'bg-emerald-50/70 border-l-2 border-l-emerald-700' : ''
                       }`}
                     >
+                      <div className="h-9 w-9 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 shrink-0 overflow-hidden">
+                        {businessAvatarUrl ? (
+                          <img
+                            src={businessAvatarUrl}
+                            alt=""
+                            className="h-full w-full object-cover"
+                            referrerPolicy="no-referrer"
+                          />
+                        ) : (
+                          <User className="h-[18px] w-[18px]" />
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="text-sm font-semibold text-slate-900 truncate">
@@ -575,6 +613,7 @@ export function ConversationsPage() {
                           </>
                         )}
                       </div>
+                      </div>
                     </button>
                   );
                 })
@@ -624,6 +663,18 @@ export function ConversationsPage() {
                     >
                       <ArrowLeft className="h-4 w-4" />
                     </button>
+                    <div className="h-8 w-8 sm:h-9 sm:w-9 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 shrink-0 overflow-hidden">
+                      {businessAvatarUrl ? (
+                        <img
+                          src={businessAvatarUrl}
+                          alt="WhatsApp business avatar"
+                          className="h-full w-full object-cover"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <User className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
+                      )}
+                    </div>
                     <div className="min-w-0">
                       <h2 className="text-sm font-semibold text-slate-900 truncate">
                         {activeConversation.contactName || activeConversation.contactPhoneNumber}
@@ -637,9 +688,9 @@ export function ConversationsPage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-nowrap items-center gap-2 w-full sm:w-auto overflow-x-auto pb-0.5 -mx-4 px-4 sm:mx-0 sm:px-0">
                     <div
-                      className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5"
+                      className="inline-flex shrink-0 rounded-lg border border-slate-200 bg-slate-50 p-0.5"
                       role="group"
                       aria-label="Conversation handling mode"
                     >
@@ -657,7 +708,7 @@ export function ConversationsPage() {
                             type="button"
                             disabled={actionBusy}
                             onClick={() => void handleModeChange(mode)}
-                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium transition-colors ${
+                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                               active
                                 ? mode === 'HUMAN_HANDLING'
                                   ? 'bg-amber-600 text-white'
@@ -666,7 +717,7 @@ export function ConversationsPage() {
                             }`}
                           >
                             <Icon className="h-3.5 w-3.5" />
-                            <span className="hidden sm:inline">{label}</span>
+                            <span>{label}</span>
                           </button>
                         );
                       })}
@@ -677,6 +728,7 @@ export function ConversationsPage() {
                       size="sm"
                       disabled={actionBusy}
                       onClick={() => void handleToggleClose()}
+                      className="shrink-0"
                     >
                       {activeConversation.status === 'closed' ? 'Reopen' : 'Close'}
                     </Button>
@@ -684,7 +736,7 @@ export function ConversationsPage() {
                     <button
                       type="button"
                       onClick={() => setMobileDetailsOpen((v) => !v)}
-                      className="xl:hidden inline-flex items-center justify-center rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
+                      className="xl:hidden inline-flex shrink-0 items-center justify-center rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
                       aria-label="Toggle conversation details"
                     >
                       <Info className="h-4 w-4" />

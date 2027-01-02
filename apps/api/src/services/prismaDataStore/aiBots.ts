@@ -238,6 +238,18 @@ export class AIBotsModule extends WhatsAppModule {
     return updated;
   }
 
+  async deleteAIBot(tenantId: string, botId: string, token: string): Promise<AIBotSummary> {
+    void token;
+    const existing = await this.getAIBotById(tenantId, botId);
+    if (!existing) throw new NotFoundError('AI bot not found');
+
+    // Permanent delete. Related settings, phone assignments, usage records, and knowledge-base
+    // links cascade away; conversations are preserved with their bot reference cleared.
+    await this.prisma.aIBot.delete({ where: { id: botId } });
+
+    return existing;
+  }
+
   async duplicateAIBot(tenantId: string, botId: string, token: string): Promise<AIBotSummary> {
     const source = await this.getAIBotById(tenantId, botId);
     if (!source) throw new NotFoundError('AI bot not found');

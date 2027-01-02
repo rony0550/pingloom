@@ -2743,6 +2743,52 @@ export class InMemoryDataStore implements DataStore {
     return updated;
   }
 
+  async deleteAIBot(tenantId: string, botId: string, token: string): Promise<AIBotSummary> {
+    const existing = await this.getAIBotById(tenantId, botId, token);
+    if (!existing) throw new NotFoundError('AI bot not found');
+
+    const authToken = await this.resolveAuthToken(token);
+    if (authToken) {
+      const [assignmentDocs, usageDocs, kbDocs] = await Promise.all([
+        this.listDocs(`tenants/${tenantId}/ai_bot_assignments`, token),
+        this.listDocs(`tenants/${tenantId}/ai_bot_usage`, token),
+        this.listDocs(`tenants/${tenantId}/ai_bot_knowledge_bases`, token),
+      ]);
+
+      const deletes: unknown[] = [
+        { delete: `${this.docPrefix}/tenants/${tenantId}/ai_bots/${botId}` },
+        { delete: `${this.docPrefix}/tenants/${tenantId}/ai_bot_settings/${botId}` },
+      ];
+      for (const doc of [...assignmentDocs, ...usageDocs, ...kbDocs]) {
+        if (toStringField(doc.fields, 'botId') === botId && doc.name) {
+          deletes.push({ delete: doc.name });
+        }
+      }
+
+      await this.commitWritesInBatches(deletes, token);
+      return existing;
+    }
+
+    this.runtimeBots.set(
+      tenantId,
+      (this.runtimeBots.get(tenantId) ?? []).filter((b) => b.id !== botId),
+    );
+    this.runtimeBotAssignments.set(
+      tenantId,
+      (this.runtimeBotAssignments.get(tenantId) ?? []).filter((a) => a.botId !== botId),
+    );
+    this.runtimeBotSettings.delete(`${tenantId}:${botId}`);
+    for (const [mapKey, list] of this.runtimeBotKbs.entries()) {
+      if (mapKey.startsWith(`${tenantId}:`)) {
+        this.runtimeBotKbs.set(
+          mapKey,
+          list.filter((a) => a.botId !== botId),
+        );
+      }
+    }
+    return existing;
+  }
+
   async duplicateAIBot(tenantId: string, botId: string, token: string): Promise<AIBotSummary> {
     const source = await this.getAIBotById(tenantId, botId, token);
     if (!source) throw new NotFoundError('AI bot not found');
