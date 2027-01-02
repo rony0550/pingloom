@@ -123,9 +123,11 @@ const readyPromise = new Promise<void>((resolve) => {
   resolveReady = resolve;
 });
 
-function publish(user: AuthUser | null): void {
+function publish(user: AuthUser | null, notify = true): void {
   currentAuthUser = user;
-  listeners.forEach((listener) => listener(currentAuthUser));
+  if (notify) {
+    listeners.forEach((listener) => listener(currentAuthUser));
+  }
 }
 
 function markReady(): void {
@@ -135,8 +137,13 @@ function markReady(): void {
   }
 }
 
-supabase.auth.onAuthStateChange((_event, session) => {
-  publish(session?.user ? mapUser(session.user) : null);
+supabase.auth.onAuthStateChange((event, session) => {
+  const nextUser = session?.user ? mapUser(session.user) : null;
+  const sameUser = (nextUser?.uid ?? null) === (currentAuthUser?.uid ?? null);
+  // Supabase refreshes the access token when the tab regains focus. That is not a real auth
+  // change, so keep the in-memory user in sync but don't notify listeners — otherwise the
+  // workspace re-syncs and any in-progress UI state (e.g. form inputs) gets reset.
+  publish(nextUser, !(event === 'TOKEN_REFRESHED' && sameUser));
   markReady();
 });
 

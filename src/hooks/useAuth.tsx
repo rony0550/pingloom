@@ -103,6 +103,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Deduplicate concurrent workspace sync calls triggered by onAuthStateChanged + explicit login/register
   const inFlightSyncRef = useRef<{ uid: string; promise: Promise<void> } | null>(null);
+  // The user id we last initialised a workspace for. Repeat auth events for the same identity
+  // (e.g. a token refresh when the tab regains focus) must not rebuild the workspace, as that
+  // unmounts the current page and wipes in-progress UI state such as form inputs.
+  const syncedUidRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (verificationCooldownSeconds <= 0) return;
@@ -117,6 +121,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (inFlightSyncRef.current && inFlightSyncRef.current.uid === user.uid) {
         return inFlightSyncRef.current.promise;
       }
+      syncedUidRef.current = user.uid;
 
       const pendingMeta = readPendingOnboardingMeta();
       clearPendingOnboardingMeta();
@@ -208,6 +213,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (!user) {
         inFlightSyncRef.current = null;
+        syncedUidRef.current = null;
         setActiveTenantId(null);
         setUserProfile(null);
         setTenant(null);
@@ -220,6 +226,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       setPendingVerificationEmail(null);
+      if (syncedUidRef.current === user.uid) {
+        return;
+      }
       void syncWorkspaceSession(user);
     });
 
