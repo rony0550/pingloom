@@ -282,7 +282,9 @@ export class KnowledgeModule extends CrmModule {
       );
     });
 
-    await this.prisma.$transaction(operations);
+    // Up to 200 chunk inserts run in one transaction; the default 5s timeout is
+    // too tight against a remote (Supabase) database, so raise it explicitly.
+    await this.prisma.$transaction(operations, { maxWait: 10_000, timeout: 30_000 });
 
     const savedSource = await this.prisma.knowledgeSource.findUnique({ where: { id: sourceId } });
     if (!savedSource) throw new NotFoundError('Knowledge source not found');
