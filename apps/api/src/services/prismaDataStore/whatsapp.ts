@@ -9,6 +9,7 @@ import type {
 import type {
   PaginatedResult,
   WhatsAppAccountSummary,
+  WhatsAppConnectionSource,
   WhatsAppConnectionStatus,
   WhatsAppOnboardingSessionPublic,
   WhatsAppPhoneNumberSummary,
@@ -70,6 +71,8 @@ function mapWhatsAppAccount(
     phoneNumberId: primaryPhone?.phoneNumberId ?? null,
     status,
     connectionStatus: status,
+    connectionSource: account.connectionSource as WhatsAppConnectionSource,
+    webhookVerifyTokenSet: Boolean(account.webhookVerifyTokenHash),
     connectedAt: nullableIsoString(account.connectedAt),
     disconnectedAt: nullableIsoString(account.disconnectedAt),
     lastValidatedAt: nullableIsoString(account.lastValidatedAt),
@@ -307,11 +310,23 @@ export class WhatsAppModule extends TenantsModule {
       displayName: input.displayName.slice(0, 120),
       status: input.status,
       connectionStatus: input.status,
+      connectionSource: input.connectionSource ?? 'embedded_signup',
       connectedAt,
       disconnectedAt: null,
       lastValidatedAt: now,
       errorMessage: input.errorMessage,
     };
+
+    const accountCreateData = {
+      ...accountData,
+      webhookVerifyTokenHash: input.webhookVerifyTokenHash ?? null,
+    };
+
+    // Only overwrite an existing verify token when a new value is explicitly provided.
+    const accountUpdateData =
+      input.webhookVerifyTokenHash === undefined
+        ? accountData
+        : { ...accountData, webhookVerifyTokenHash: input.webhookVerifyTokenHash };
 
     const credentialData = {
       encryptedAccessToken: input.encryptedCredential.encryptedAccessToken,
@@ -328,12 +343,12 @@ export class WhatsAppModule extends TenantsModule {
     const operations: Prisma.PrismaPromise<unknown>[] = [
       this.prisma.whatsAppAccount.upsert({
         where: { tenantId_wabaId: { tenantId: input.tenantId, wabaId: input.wabaId } },
-        update: accountData,
+        update: accountUpdateData,
         create: {
           id: accountId,
           tenantId: input.tenantId,
           wabaId: input.wabaId,
-          ...accountData,
+          ...accountCreateData,
         },
       }),
       this.prisma.whatsAppCredential.upsert({
@@ -611,6 +626,15 @@ export class WhatsAppModule extends TenantsModule {
     }
 
     return null;
+  }
+
+  async hasMatchingWebhookVerifyToken(tokenHash: string): Promise<boolean> {
+    if (!tokenHash) return false;
+    const account = await this.prisma.whatsAppAccount.findFirst({
+      where: { webhookVerifyTokenHash: tokenHash },
+      select: { id: true },
+    });
+    return Boolean(account);
   }
 
   async recordWebhookEvent(

@@ -1,5 +1,7 @@
+import crypto from 'node:crypto';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
+import type { DataStore } from '../../services/datastore.interface.ts';
 import type { MetaApiService } from '../../services/meta.service.ts';
 import { AppError, ValidationError } from '../../utils/errors.ts';
 import { logStructured } from '../../utils/logger.ts';
@@ -34,10 +36,11 @@ const MetaWebhookPayloadSchema = z.object({
 export function createMetaWebhookRouter(
   metaService: MetaApiService,
   webhookService: WhatsAppWebhookService,
+  store: DataStore,
 ): Router {
   const router = Router();
 
-  router.get('/meta/whatsapp', (req, res, next) => {
+  router.get('/meta/whatsapp', async (req, res, next) => {
     try {
       const mode = typeof req.query['hub.mode'] === 'string' ? req.query['hub.mode'] : undefined;
       const verifyToken =
@@ -47,11 +50,29 @@ export function createMetaWebhookRouter(
       const challenge =
         typeof req.query['hub.challenge'] === 'string' ? req.query['hub.challenge'] : undefined;
 
-      const acceptedChallenge = metaService.verifyWebhookChallenge({
-        mode,
-        verifyToken,
-        challenge,
-      });
+      if (mode !== 'subscribe' || !verifyToken || !challenge) {
+        next(
+          new AppError(403, 'WEBHOOK_VERIFICATION_FAILED', 'Invalid webhook challenge parameters'),
+        );
+        return;
+      }
+
+      let acceptedChallenge: string;
+      try {
+        acceptedChallenge = metaService.verifyWebhookChallenge({
+          mode,
+          verifyToken,
+          challenge,
+        });
+      } catch (platformError) {
+        // Fall back to a tenant-provided verify token (manual Cloud API connections).
+        const tokenHash = crypto.createHash('sha256').update(verifyToken).digest('hex');
+        if (await store.hasMatchingWebhookVerifyToken(tokenHash)) {
+          acceptedChallenge = challenge;
+        } else {
+          throw platformError;
+        }
+      }
 
       res.status(200).type('text/plain').send(acceptedChallenge);
     } catch (error) {

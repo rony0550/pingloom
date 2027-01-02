@@ -41,6 +41,8 @@ import type {
   MessagingStatusSummary,
   MessagingUsageSummary,
   MetaPublicEmbeddedSignupConfig,
+  ManualConnectGuide,
+  ManualConnectWhatsAppResult,
   PaginatedResult,
   PlaygroundTestResult,
   SafeConfigStatus,
@@ -318,6 +320,24 @@ export const apiClient = {
 
   getEmbeddedSignupConfig: (tenantId?: string) =>
     request<MetaPublicEmbeddedSignupConfig>('/api/v1/whatsapp/embedded-signup/config', {
+      tenantId,
+    }),
+
+  getManualConnectGuide: (tenantId?: string) =>
+    request<ManualConnectGuide>('/api/v1/whatsapp/manual-connect/guide', { tenantId }),
+
+  manualConnectWhatsApp: (
+    payload: {
+      phoneNumberId: string;
+      accessToken: string;
+      wabaId?: string;
+      webhookVerifyToken?: string;
+    },
+    tenantId?: string,
+  ) =>
+    request<ManualConnectWhatsAppResult>('/api/v1/whatsapp/manual-connect', {
+      method: 'POST',
+      body: payload,
       tenantId,
     }),
 

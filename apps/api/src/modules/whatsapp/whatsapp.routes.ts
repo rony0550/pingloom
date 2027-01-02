@@ -1,10 +1,13 @@
 import crypto from 'node:crypto';
-import { Router, type RequestHandler } from 'express';
+import { Router, type Request, type RequestHandler } from 'express';
 import {
   CreateOnboardingSessionSchema,
   EmbeddedSignupCallbackSchema,
+  ManualConnectWhatsAppSchema,
   PaginationQuerySchema,
   RegisterPhoneNumberSchema,
+  type ManualConnectGuide,
+  type ManualConnectWhatsAppResult,
   type MessagingStatusSummary,
   type WhatsAppStatusSummary,
 } from '../../../../../packages/shared/src/index.ts';
@@ -43,6 +46,21 @@ export function createWhatsAppRouter(
   queueService?: WhatsAppQueueService,
 ): Router {
   const router = Router();
+
+  const buildManualConnectGuide = (req: Request): ManualConnectGuide => {
+    const metaStatus = metaService.getConfigurationStatus();
+    const configuredBase = (envConfig.APP_URL || envConfig.WEB_URL || '')
+      .trim()
+      .replace(/\/+$/, '');
+    const host = req.get('host');
+    const base = configuredBase || (host ? `${req.protocol}://${host}` : '');
+    return {
+      callbackUrl: `${base}/api/v1/webhooks/meta/whatsapp`,
+      graphApiVersion: metaStatus.graphApiVersion,
+      encryptionReady: metaStatus.encryptionReady,
+      platformVerifyTokenConfigured: Boolean(envConfig.META_WEBHOOK_VERIFY_TOKEN?.trim()),
+    };
+  };
 
   // Public Embedded Signup configuration (NON-SECRET fields only)
   router.get('/embedded-signup/config', requireAuth, requireTenant, (req, res) => {
@@ -512,6 +530,146 @@ export function createWhatsAppRouter(
         res.status(200).json({
           success: true,
           data: { session: publicSession },
+          requestId: req.requestId,
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  // Manual Cloud API connection guide (callback URL + readiness)
+  router.get(
+    '/manual-connect/guide',
+    requireAuth,
+    requireTenant,
+    requireRole('owner', 'admin'),
+    (req, res) => {
+      res.status(200).json({
+        success: true,
+        data: buildManualConnectGuide(req),
+        requestId: req.requestId,
+      });
+    },
+  );
+
+  // Connect a WABA manually by pasting Meta Phone Number ID + access token
+  router.post(
+    '/manual-connect',
+    authRateLimiter,
+    requireAuth,
+    requireTenant,
+    requireRole('owner', 'admin'),
+    validateBody(ManualConnectWhatsAppSchema),
+    async (req, res, next) => {
+      try {
+        const tenant = req.tenant!;
+        const auth = req.auth!;
+        const body = req.body as {
+          phoneNumberId: string;
+          accessToken: string;
+          wabaId?: string;
+          webhookVerifyToken?: string;
+        };
+
+        const metaStatus = metaService.getConfigurationStatus();
+        if (!metaStatus.encryptionReady) {
+          next(
+            new AppError(
+              503,
+              'ENCRYPTION_NOT_CONFIGURED',
+              'CREDENTIAL_ENCRYPTION_KEY must be configured before connecting WhatsApp manually.',
+            ),
+          );
+          return;
+        }
+
+        const wabaId =
+          body.wabaId?.trim() ||
+          (await metaService.resolveWabaIdForPhoneNumber(body.phoneNumberId, body.accessToken));
+
+        const assets = await metaService.fetchWabaAndAssets({
+          wabaId,
+          phoneNumberId: body.phoneNumberId,
+          accessToken: body.accessToken,
+        });
+
+        let subscribedToApp = assets.subscribedToApp;
+        if (!subscribedToApp) {
+          subscribedToApp = await metaService.subscribeAppToWaba(assets.wabaId, body.accessToken);
+        }
+
+        const encrypted = encryptCredential(
+          body.accessToken,
+          envConfig.CREDENTIAL_ENCRYPTION_KEY,
+        );
+
+        const hasPinRequired = assets.phoneNumbers.some((p) => p.pinRequired);
+        const accountStatus = !subscribedToApp
+          ? 'error'
+          : hasPinRequired
+            ? 'action_required'
+            : 'connected';
+
+        const webhookVerifyTokenHash = body.webhookVerifyToken
+          ? sha256Hex(body.webhookVerifyToken)
+          : undefined;
+
+        const nowIso = new Date().toISOString();
+        const savedAccount = await store.upsertWhatsAppConnection(
+          {
+            tenantId: tenant.id,
+            wabaId: assets.wabaId,
+            businessPortfolioId: assets.businessPortfolioId,
+            displayName: assets.displayName,
+            status: accountStatus,
+            connectionSource: 'manual',
+            webhookVerifyTokenHash,
+            connectedAt: nowIso,
+            errorMessage: hasPinRequired
+              ? 'Phone number requires two-step verification PIN registration on Cloud API.'
+              : null,
+            phoneNumbers: assets.phoneNumbers,
+            encryptedCredential: {
+              encryptedAccessToken: encrypted.ciphertext,
+              encryptionIv: encrypted.iv,
+              encryptionAuthTag: encrypted.authTag,
+              encryptionAlgorithm: encrypted.algorithm,
+              encryptionKeyVersion: 'v1',
+              tokenType: 'bearer',
+              tokenExpiresAt: null,
+            },
+          },
+          auth.rawToken,
+        );
+
+        await Promise.all([
+          store.recordActivityEvent(
+            tenant.id,
+            auth.uid,
+            'whatsapp.credential.stored',
+            `Encrypted manual WhatsApp credential stored for WABA ${assets.wabaId}`,
+            auth.rawToken,
+          ),
+          store.recordActivityEvent(
+            tenant.id,
+            auth.uid,
+            'whatsapp.onboarding.completed',
+            `Connected WhatsApp Business Account "${assets.displayName}" (${assets.wabaId}) via manual Cloud API`,
+            auth.rawToken,
+          ),
+        ]);
+
+        const result: ManualConnectWhatsAppResult = {
+          account: savedAccount,
+          webhookVerifyTokenSet:
+            Boolean(webhookVerifyTokenHash) || Boolean(savedAccount.webhookVerifyTokenSet),
+          guide: buildManualConnectGuide(req),
+        };
+
+        res.status(201).json({
+          success: true,
+          data: result,
           requestId: req.requestId,
         });
       } catch (error) {

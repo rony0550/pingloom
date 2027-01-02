@@ -37,6 +37,9 @@ export const WHATSAPP_PHONE_REGISTRATION_STATUSES = [
 export type WhatsAppPhoneRegistrationStatus =
   (typeof WHATSAPP_PHONE_REGISTRATION_STATUSES)[number];
 
+export const WHATSAPP_CONNECTION_SOURCES = ['embedded_signup', 'manual'] as const;
+export type WhatsAppConnectionSource = (typeof WHATSAPP_CONNECTION_SOURCES)[number];
+
 export const ONBOARDING_SESSION_STATUSES = [
   'created',
   'in_progress',
@@ -169,6 +172,33 @@ export const RegisterPhoneNumberSchema = z.object({
     .regex(/^\d{6}$/, 'Two-step verification PIN must be exactly 6 numeric digits'),
 });
 
+export const ManualConnectWhatsAppSchema = z.object({
+  phoneNumberId: z
+    .string()
+    .trim()
+    .min(4, 'Valid Meta Phone Number ID is required')
+    .max(128)
+    .regex(/^[a-zA-Z0-9_-]+$/, 'Invalid Phone Number ID format'),
+  accessToken: z
+    .string()
+    .trim()
+    .min(20, 'Meta access token looks too short')
+    .max(4096, 'Meta access token is too long'),
+  wabaId: z
+    .string()
+    .trim()
+    .min(4)
+    .max(128)
+    .regex(/^[a-zA-Z0-9_-]+$/, 'Invalid WhatsApp Business Account ID format')
+    .optional(),
+  webhookVerifyToken: z
+    .string()
+    .trim()
+    .min(8, 'Webhook verify token must be at least 8 characters')
+    .max(256, 'Webhook verify token is too long')
+    .optional(),
+});
+
 export interface UserProfile {
   id: string;
   firebaseUid: string;
@@ -260,6 +290,8 @@ export interface WhatsAppAccountSummary {
   phoneNumberId?: string | null;
   status: WhatsAppConnectionStatus;
   connectionStatus?: WhatsAppConnectionStatus;
+  connectionSource?: WhatsAppConnectionSource;
+  webhookVerifyTokenSet?: boolean;
   connectedAt: string | null;
   disconnectedAt: string | null;
   lastValidatedAt?: string | null;
@@ -267,6 +299,19 @@ export interface WhatsAppAccountSummary {
   phoneNumbers?: WhatsAppPhoneNumberSummary[];
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ManualConnectGuide {
+  callbackUrl: string;
+  graphApiVersion: string;
+  encryptionReady: boolean;
+  platformVerifyTokenConfigured: boolean;
+}
+
+export interface ManualConnectWhatsAppResult {
+  account: WhatsAppAccountSummary;
+  webhookVerifyTokenSet: boolean;
+  guide: ManualConnectGuide;
 }
 
 export interface WhatsAppOnboardingSessionPublic {

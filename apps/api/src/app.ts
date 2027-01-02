@@ -242,7 +242,7 @@ export function createApiApp(options: CreateApiAppOptions = {}): Express {
     createBillingRouter(store, payozaService, requireAuth, requireTenant),
   );
   app.use('/api/v1/webhooks', createPayozaWebhookRouter(store, payozaService));
-  app.use('/api/v1/webhooks', createMetaWebhookRouter(metaService, whatsappWebhookService));
+  app.use('/api/v1/webhooks', createMetaWebhookRouter(metaService, whatsappWebhookService, store));
 
   app.use('/api', (_req, _res, next) => {
     next(new NotFoundError('API endpoint not found'));

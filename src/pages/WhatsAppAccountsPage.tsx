@@ -2,9 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
+  Cable,
   Check,
   CheckCircle2,
   Copy,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Info,
   KeyRound,
   Lock,
   MessageSquare,
@@ -17,6 +22,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type {
+  ManualConnectGuide,
   MetaPublicEmbeddedSignupConfig,
   WebhookEventRecord,
   WhatsAppAccountSummary,
@@ -133,6 +139,20 @@ export function WhatsAppAccountsPage() {
   // Disconnect confirmation modal state
   const [disconnectTarget, setDisconnectTarget] = useState<WhatsAppAccountSummary | null>(null);
   const [disconnecting, setDisconnecting] = useState(false);
+
+  // Manual Cloud API connection modal state
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualGuide, setManualGuide] = useState<ManualConnectGuide | null>(null);
+  const [manualGuideLoading, setManualGuideLoading] = useState(false);
+  const [manualForm, setManualForm] = useState({
+    phoneNumberId: '',
+    accessToken: '',
+    wabaId: '',
+    webhookVerifyToken: '',
+  });
+  const [manualSubmitting, setManualSubmitting] = useState(false);
+  const [manualError, setManualError] = useState<string | null>(null);
+  const [showManualToken, setShowManualToken] = useState(false);
 
   const canManage = useMemo(
     () => membership?.role === 'owner' || membership?.role === 'admin',
@@ -371,6 +391,103 @@ export function WhatsAppAccountsPage() {
     }
   };
 
+  const openManualConnect = useCallback(async () => {
+    if (!tenant?.id || !canManage) return;
+    setManualOpen(true);
+    setManualError(null);
+    if (manualGuide) return;
+    setManualGuideLoading(true);
+    try {
+      const guide = await apiClient.getManualConnectGuide(tenant.id);
+      setManualGuide(guide);
+    } catch (err) {
+      setManualError(
+        err instanceof Error ? err.message : 'Unable to load the manual connection guide.',
+      );
+    } finally {
+      setManualGuideLoading(false);
+    }
+  }, [tenant?.id, canManage, manualGuide]);
+
+  const closeManualConnect = () => {
+    setManualOpen(false);
+    setManualError(null);
+    setShowManualToken(false);
+    setManualForm({ phoneNumberId: '', accessToken: '', wabaId: '', webhookVerifyToken: '' });
+  };
+
+  const handleManualConnect = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!tenant?.id || !canManage) return;
+
+    const phoneNumberId = manualForm.phoneNumberId.trim();
+    const accessToken = manualForm.accessToken.trim();
+    if (!phoneNumberId || !accessToken) {
+      setManualError('Meta Phone Number ID and a permanent access token are required.');
+      return;
+    }
+
+    setManualSubmitting(true);
+    setManualError(null);
+    try {
+      const result = await apiClient.manualConnectWhatsApp(
+        {
+          phoneNumberId,
+          accessToken,
+          wabaId: manualForm.wabaId.trim() || undefined,
+          webhookVerifyToken: manualForm.webhookVerifyToken.trim() || undefined,
+        },
+        tenant.id,
+      );
+      setStatusMessage(
+        `Connected "${result.account.displayName}" (WABA ${result.account.wabaId}) via manual Cloud API credentials.`,
+      );
+      closeManualConnect();
+      await loadWorkspaceWhatsAppData(tenant.id);
+    } catch (err) {
+      setManualError(
+        err instanceof Error ? err.message : 'Failed to connect WhatsApp account.',
+      );
+    } finally {
+      setManualSubmitting(false);
+    }
+  };
+
+  const manualConnectCard = (
+    <Card>
+      <CardHeader className="p-5 sm:p-6 pb-3.5 sm:pb-4">
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50">
+            <Cable className="h-5 w-5 text-slate-700" />
+          </div>
+          <div className="min-w-0 space-y-0.5">
+            <CardTitle className="text-base">Connect manually with Cloud API</CardTitle>
+            <CardDescription className="text-xs">
+              Already have Meta credentials? Paste your Phone Number ID and a permanent access
+              token to link this workspace directly.
+            </CardDescription>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="p-5 pt-0 sm:p-6 sm:pt-0 space-y-4 text-sm text-slate-600">
+        <p className="leading-relaxed">
+          Use this option when you manage your own Meta app or a System User token. Pingloom
+          auto-detects your WABA ID from the phone number and encrypts the token in your tenant
+          vault.
+        </p>
+        <ul className="space-y-1.5 pl-4 text-xs text-slate-500 list-disc">
+          <li>Meta Phone Number ID</li>
+          <li>Permanent access token (System User)</li>
+          <li>Optional: your own webhook verify token</li>
+        </ul>
+        <Button variant="outline" disabled={!canManage} onClick={() => void openManualConnect()}>
+          <Cable className="h-4 w-4" />
+          <span>Enter credentials manually</span>
+        </Button>
+      </CardContent>
+    </Card>
+  );
+
   return (
     <DashboardLayout>
       <div className="space-y-4 sm:space-y-6">
@@ -510,6 +627,7 @@ export function WhatsAppAccountsPage() {
           </Card>
         ) : accounts.length === 0 ? (
           /* Empty State */
+          <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
           <Card>
             <CardHeader className="items-center text-center p-5 sm:p-6 pt-7 sm:pt-10 pb-3 sm:pb-4">
               <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-2xl border border-emerald-200 bg-emerald-50 flex items-center justify-center mb-2 sm:mb-3">
@@ -552,6 +670,8 @@ export function WhatsAppAccountsPage() {
               </div>
             </CardContent>
           </Card>
+          {manualConnectCard}
+          </div>
         ) : (
           /* Connected Accounts Cards */
           <div className="space-y-4">
@@ -747,6 +867,7 @@ export function WhatsAppAccountsPage() {
                 </Card>
               );
             })}
+            {manualConnectCard}
           </div>
         )}
 
@@ -924,6 +1045,205 @@ export function WhatsAppAccountsPage() {
                 {disconnecting ? 'Disconnecting...' : 'Disconnect & Revoke'}
               </Button>
             </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Manual Cloud API Connection Modal */}
+      {manualOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="manual-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+        >
+          <Card className="w-full max-w-lg max-h-[90dvh] overflow-y-auto shadow-xl">
+            <CardHeader>
+              <CardTitle id="manual-modal-title">Connect WhatsApp via Cloud API</CardTitle>
+              <CardDescription>
+                Provide your Meta Phone Number ID and a permanent access token. Credentials are
+                encrypted with AES-256-GCM in your tenant vault and never exposed to the browser.
+              </CardDescription>
+            </CardHeader>
+            <form onSubmit={(e) => void handleManualConnect(e)}>
+              <CardContent className="space-y-4">
+                {manualError && (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800"
+                  >
+                    {manualError}
+                  </div>
+                )}
+
+                {manualGuideLoading && (
+                  <p className="text-xs text-slate-500">Loading setup guide...</p>
+                )}
+
+                {manualGuide && (
+                  <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+                    <div className="flex items-start gap-2">
+                      <Info className="h-3.5 w-3.5 shrink-0 text-slate-500 mt-0.5" />
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <p>Set this webhook callback URL in your Meta app:</p>
+                        <div className="flex items-center gap-2">
+                          <code className="flex-1 break-all rounded border border-slate-200 bg-white px-2 py-1 font-mono text-[11px] text-slate-800">
+                            {manualGuide.callbackUrl}
+                          </code>
+                          <button
+                            type="button"
+                            aria-label="Copy webhook callback URL"
+                            onClick={() => void handleCopy(manualGuide.callbackUrl)}
+                            className="rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                          >
+                            {copiedId === manualGuide.callbackUrl ? (
+                              <Check className="h-3.5 w-3.5 text-emerald-700" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        </div>
+                        <p className="text-slate-500">
+                          Meta Graph API {manualGuide.graphApiVersion}.{' '}
+                          {manualGuide.platformVerifyTokenConfigured
+                            ? 'Platform verify token is configured.'
+                            : 'No platform verify token configured — provide your own below.'}
+                        </p>
+                        <a
+                          href="https://developers.facebook.com/apps/"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline"
+                        >
+                          Open Meta App Dashboard
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {manualGuide && !manualGuide.encryptionReady && (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
+                  >
+                    Server-side credential encryption is not configured
+                    (CREDENTIAL_ENCRYPTION_KEY). Manual connection is disabled until an
+                    administrator configures it.
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <label htmlFor="manual-phone-id" className="text-sm font-medium text-slate-900">
+                    Meta Phone Number ID
+                  </label>
+                  <Input
+                    id="manual-phone-id"
+                    value={manualForm.phoneNumberId}
+                    onChange={(e) =>
+                      setManualForm((prev) => ({ ...prev, phoneNumberId: e.target.value }))
+                    }
+                    placeholder="e.g. 106540352242922"
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="manual-access-token"
+                    className="text-sm font-medium text-slate-900"
+                  >
+                    Permanent Access Token
+                  </label>
+                  <div className="relative">
+                    <Input
+                      id="manual-access-token"
+                      type={showManualToken ? 'text' : 'password'}
+                      autoComplete="off"
+                      className="pr-10"
+                      value={manualForm.accessToken}
+                      onChange={(e) =>
+                        setManualForm((prev) => ({ ...prev, accessToken: e.target.value }))
+                      }
+                      placeholder="EAAG..."
+                      required
+                    />
+                    <button
+                      type="button"
+                      aria-label={showManualToken ? 'Hide access token' : 'Show access token'}
+                      onClick={() => setShowManualToken((prev) => !prev)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    >
+                      {showManualToken ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    Generate this from a Meta System User with the whatsapp_business_messaging and
+                    whatsapp_business_management permissions.
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="manual-waba-id" className="text-sm font-medium text-slate-900">
+                    WABA ID <span className="font-normal text-slate-500">(optional)</span>
+                  </label>
+                  <Input
+                    id="manual-waba-id"
+                    value={manualForm.wabaId}
+                    onChange={(e) =>
+                      setManualForm((prev) => ({ ...prev, wabaId: e.target.value }))
+                    }
+                    placeholder="Auto-detected from the phone number if left blank"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="manual-verify-token"
+                    className="text-sm font-medium text-slate-900"
+                  >
+                    Webhook Verify Token{' '}
+                    <span className="font-normal text-slate-500">(optional)</span>
+                  </label>
+                  <Input
+                    id="manual-verify-token"
+                    value={manualForm.webhookVerifyToken}
+                    onChange={(e) =>
+                      setManualForm((prev) => ({ ...prev, webhookVerifyToken: e.target.value }))
+                    }
+                    placeholder="Your own hub.verify_token"
+                  />
+                  <p className="text-xs text-slate-500">
+                    If you configured your own verify token in Meta, enter it here so webhook
+                    verification handshakes succeed.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={manualSubmitting}
+                    onClick={closeManualConnect}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={
+                      manualSubmitting || (manualGuide !== null && !manualGuide.encryptionReady)
+                    }
+                  >
+                    {manualSubmitting ? 'Connecting...' : 'Connect Account'}
+                  </Button>
+                </div>
+              </CardContent>
+            </form>
           </Card>
         </div>
       )}

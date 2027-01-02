@@ -369,19 +369,21 @@ model MetaAppConfiguration {
 }
 
 model WhatsAppAccount {
-  id                  String                @id @default(cuid())
-  tenantId            String
-  wabaId              String
-  businessPortfolioId String?
-  displayName         String
-  status              WhatsAppAccountStatus @default(pending)
-  connectionStatus    WhatsAppAccountStatus @default(pending)
-  connectedAt         DateTime?
-  disconnectedAt      DateTime?
-  lastValidatedAt     DateTime?
-  errorMessage        String?
-  createdAt           DateTime              @default(now())
-  updatedAt           DateTime              @updatedAt
+  id                     String                @id @default(cuid())
+  tenantId               String
+  wabaId                 String
+  businessPortfolioId    String?
+  displayName            String
+  status                 WhatsAppAccountStatus @default(pending)
+  connectionStatus       WhatsAppAccountStatus @default(pending)
+  connectionSource       String                @default("embedded_signup")
+  webhookVerifyTokenHash String?
+  connectedAt            DateTime?
+  disconnectedAt         DateTime?
+  lastValidatedAt        DateTime?
+  errorMessage           String?
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
 
   tenant        Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   phoneNumbers  WhatsAppPhoneNumber[]
@@ -391,6 +393,7 @@ model WhatsAppAccount {
   @@unique([tenantId, wabaId])
   @@index([tenantId])
   @@index([wabaId])
+  @@index([webhookVerifyTokenHash])
 }
 
 model WhatsAppPhoneNumber {

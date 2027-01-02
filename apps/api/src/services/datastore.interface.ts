@@ -35,6 +35,7 @@ import type {
   WebhookEventRecord,
   WebhookProcessingStatus,
   WhatsAppAccountSummary,
+  WhatsAppConnectionSource,
   WhatsAppConnectionStatus,
   WhatsAppOnboardingSessionPublic,
   WhatsAppPhoneNumberSummary,
@@ -179,6 +180,8 @@ export interface UpsertWhatsAppConnectionInput {
   businessPortfolioId: string | null;
   displayName: string;
   status: WhatsAppConnectionStatus;
+  connectionSource?: WhatsAppConnectionSource;
+  webhookVerifyTokenHash?: string | null;
   connectedAt: string;
   errorMessage: string | null;
   phoneNumbers: MetaPhoneAsset[];
@@ -443,6 +446,7 @@ export interface DataStore {
     wabaId?: string | null;
     phoneNumberId?: string | null;
   }): Promise<{ tenantId: string; whatsappAccountId: string } | null>;
+  hasMatchingWebhookVerifyToken(tokenHash: string): Promise<boolean>;
   recordWebhookEvent(
     input: RecordWebhookEventInput,
     token?: string,

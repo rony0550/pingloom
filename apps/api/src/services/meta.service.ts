@@ -56,6 +56,7 @@ export interface MetaApiService {
     phoneNumberId?: string;
     accessToken: string;
   }): Promise<MetaWabaAssetsResult>;
+  resolveWabaIdForPhoneNumber(phoneNumberId: string, accessToken: string): Promise<string>;
   subscribeAppToWaba(wabaId: string, accessToken: string): Promise<boolean>;
   registerPhoneNumber(
     phoneNumberId: string,
@@ -375,6 +376,51 @@ export class MetaWhatsAppService implements MetaApiService {
       phoneNumbers,
       subscribedToApp,
     };
+  }
+
+  async resolveWabaIdForPhoneNumber(
+    phoneNumberId: string,
+    accessToken: string,
+  ): Promise<string> {
+    const url = `${this.graphBaseUrl}/${encodeURIComponent(
+      phoneNumberId,
+    )}?fields=id,whatsapp_business_account`;
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+
+    const bodyText = await res.text();
+    if (!res.ok) {
+      const graphErr = parseGraphError(bodyText);
+      if (res.status === 401 || graphErr?.code === 190) {
+        throw new AppError(
+          401,
+          'META_TOKEN_INVALID',
+          'The provided access token is invalid, expired, or lacks permission for this phone number.',
+        );
+      }
+      throw new AppError(
+        502,
+        'META_PHONE_FETCH_FAILED',
+        graphErr?.message || `Failed to look up the Meta phone number (${res.status}).`,
+      );
+    }
+
+    const data = JSON.parse(bodyText) as {
+      id?: string;
+      whatsapp_business_account?: { id?: string };
+    };
+
+    const wabaId = data.whatsapp_business_account?.id;
+    if (!wabaId) {
+      throw new AppError(
+        404,
+        'META_WABA_NOT_FOUND',
+        'This Phone Number ID is not linked to a WhatsApp Business Account.',
+      );
+    }
+    return wabaId;
   }
 
   async subscribeAppToWaba(wabaId: string, accessToken: string): Promise<boolean> {

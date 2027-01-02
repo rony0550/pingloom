@@ -92,6 +92,7 @@ import type {
   WebhookEventRecord,
   WebhookProcessingStatus,
   WhatsAppAccountSummary,
+  WhatsAppConnectionSource,
   WhatsAppConnectionStatus,
   WhatsAppOnboardingSessionPublic,
   WhatsAppPhoneNumberSummary,
@@ -1197,6 +1198,7 @@ export class InMemoryDataStore implements DataStore {
     string,
     { tenantId: string; whatsappAccountId: string; active: boolean }
   >();
+  private readonly webhookVerifyTokenHashes = new Set<string>();
   private readonly runtimeWebhookEvents = new Map<string, WebhookEventRecord>();
   private readonly runtimeAccounts = new Map<string, WhatsAppAccountSummary[]>();
   private readonly runtimePhones = new Map<string, WhatsAppPhoneNumberSummary[]>();
@@ -1285,6 +1287,9 @@ export class InMemoryDataStore implements DataStore {
       phoneNumberId: toNullableStringField(f, 'phoneNumberId'),
       status,
       connectionStatus: status,
+      connectionSource: (toStringField(f, 'connectionSource') ||
+        'embedded_signup') as WhatsAppConnectionSource,
+      webhookVerifyTokenSet: Boolean(toStringField(f, 'webhookVerifyTokenHash')),
       connectedAt: toNullableStringField(f, 'connectedAt'),
       disconnectedAt: toNullableStringField(f, 'disconnectedAt'),
       lastValidatedAt: toNullableStringField(f, 'lastValidatedAt'),
@@ -1572,6 +1577,8 @@ export class InMemoryDataStore implements DataStore {
       phoneNumberId: toOptionalFirestoreString(primaryPhone?.phoneNumberId ?? null),
       status: { stringValue: input.status },
       connectionStatus: { stringValue: input.status },
+      connectionSource: { stringValue: input.connectionSource ?? 'embedded_signup' },
+      webhookVerifyTokenHash: toOptionalFirestoreString(input.webhookVerifyTokenHash ?? null),
       connectedAt: { timestampValue: input.connectedAt },
       disconnectedAt: { nullValue: null },
       lastValidatedAt: { timestampValue: nowIso },
@@ -1697,6 +1704,10 @@ export class InMemoryDataStore implements DataStore {
     }
 
     await this.commitWrites(writes, token);
+
+    if (input.webhookVerifyTokenHash) {
+      this.webhookVerifyTokenHashes.add(input.webhookVerifyTokenHash);
+    }
 
     const saved = await this.getWhatsAppAccountById(input.tenantId, accountId, token);
     if (!saved) {
@@ -1997,6 +2008,10 @@ export class InMemoryDataStore implements DataStore {
       }
     }
     return null;
+  }
+
+  async hasMatchingWebhookVerifyToken(tokenHash: string): Promise<boolean> {
+    return Boolean(tokenHash) && this.webhookVerifyTokenHashes.has(tokenHash);
   }
 
   async recordWebhookEvent(
