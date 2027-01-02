@@ -119,6 +119,14 @@ function parseGraphError(text: string): GraphErrorPayload['error'] | null {
   }
 }
 
+function safeJsonParse<T>(text: string): T | null {
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return null;
+  }
+}
+
 export class MetaWhatsAppService implements MetaApiService {
   private readonly envConfig: AppEnv;
 
@@ -382,45 +390,105 @@ export class MetaWhatsAppService implements MetaApiService {
     phoneNumberId: string,
     accessToken: string,
   ): Promise<string> {
-    const url = `${this.graphBaseUrl}/${encodeURIComponent(
-      phoneNumberId,
-    )}?fields=id,whatsapp_business_account`;
-    const res = await fetch(url, {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
+    const candidateWabaIds = new Set<string>();
 
-    const bodyText = await res.text();
-    if (!res.ok) {
-      const graphErr = parseGraphError(bodyText);
-      if (res.status === 401 || graphErr?.code === 190) {
+    // The Graph API has no field that maps a Phone Number ID back to its WABA,
+    // so discover candidate WABAs from the token itself.
+    const appId = this.envConfig.META_APP_ID?.trim();
+    const appSecret = this.envConfig.META_APP_SECRET?.trim();
+    if (appId && appSecret) {
+      const debugUrl = `${this.graphBaseUrl}/debug_token?input_token=${encodeURIComponent(
+        accessToken,
+      )}&access_token=${encodeURIComponent(`${appId}|${appSecret}`)}`;
+      const debugRes = await fetch(debugUrl, { method: 'GET' });
+      const debugJson = safeJsonParse<{
+        data?: { granular_scopes?: Array<{ scope?: string; target_ids?: string[] }> };
+        error?: { code?: number; message?: string };
+      }>(await debugRes.text());
+
+      if (debugRes.status === 401 || debugJson?.error?.code === 190) {
         throw new AppError(
           401,
           'META_TOKEN_INVALID',
-          'The provided access token is invalid, expired, or lacks permission for this phone number.',
+          'The provided access token is invalid, expired, or was revoked.',
         );
       }
-      throw new AppError(
-        502,
-        'META_PHONE_FETCH_FAILED',
-        graphErr?.message || `Failed to look up the Meta phone number (${res.status}).`,
-      );
+
+      for (const scope of debugJson?.data?.granular_scopes ?? []) {
+        if (scope.scope !== 'whatsapp_business_management') continue;
+        for (const id of scope.target_ids ?? []) {
+          if (id) candidateWabaIds.add(id);
+        }
+      }
     }
 
-    const data = JSON.parse(bodyText) as {
-      id?: string;
-      whatsapp_business_account?: { id?: string };
-    };
-
-    const wabaId = data.whatsapp_business_account?.id;
-    if (!wabaId) {
-      throw new AppError(
-        404,
-        'META_WABA_NOT_FOUND',
-        'This Phone Number ID is not linked to a WhatsApp Business Account.',
+    // Fall back to scanning the business portfolios the token can access.
+    if (candidateWabaIds.size === 0) {
+      const businesses = await this.fetchGraphCollection<{ id: string }>(
+        '/me/businesses?fields=id&limit=50',
+        accessToken,
       );
+      for (const business of businesses) {
+        const owned = await this.fetchGraphCollection<{ id: string }>(
+          `/${encodeURIComponent(
+            business.id,
+          )}/owned_whatsapp_business_accounts?fields=id&limit=50`,
+          accessToken,
+        );
+        for (const waba of owned) {
+          if (waba.id) candidateWabaIds.add(waba.id);
+        }
+      }
+
+      const clientWabas = await this.fetchGraphCollection<{ id: string }>(
+        '/me/client_whatsapp_business_accounts?fields=id&limit=50',
+        accessToken,
+      );
+      for (const waba of clientWabas) {
+        if (waba.id) candidateWabaIds.add(waba.id);
+      }
     }
-    return wabaId;
+
+    // Match the provided Phone Number ID against the candidate WABAs.
+    for (const wabaId of candidateWabaIds) {
+      const phones = await this.fetchGraphCollection<{ id: string }>(
+        `/${encodeURIComponent(wabaId)}/phone_numbers?fields=id&limit=200`,
+        accessToken,
+      );
+      if (phones.some((phone) => phone.id === phoneNumberId)) {
+        return wabaId;
+      }
+    }
+
+    throw new AppError(
+      404,
+      'META_WABA_NOT_FOUND',
+      'Could not auto-detect the WhatsApp Business Account for this Phone Number ID. ' +
+        'Please enter the WABA ID manually (Business Manager > Accounts > WhatsApp Business Accounts).',
+    );
+  }
+
+  private async fetchGraphCollection<T>(path: string, accessToken: string): Promise<T[]> {
+    const res = await fetch(`${this.graphBaseUrl}${path}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const json = safeJsonParse<{ data?: T[]; error?: { code?: number; message?: string } }>(
+      await res.text(),
+    );
+
+    if (!res.ok) {
+      if (res.status === 401 || json?.error?.code === 190) {
+        throw new AppError(
+          401,
+          'META_TOKEN_INVALID',
+          'The provided access token is invalid, expired, or lacks permission for this WhatsApp Business Account.',
+        );
+      }
+      return [];
+    }
+
+    return json?.data ?? [];
   }
 
   async subscribeAppToWaba(wabaId: string, accessToken: string): Promise<boolean> {

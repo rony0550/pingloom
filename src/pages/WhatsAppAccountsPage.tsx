@@ -472,7 +472,7 @@ export function WhatsAppAccountsPage() {
       <CardContent className="p-5 pt-0 sm:p-6 sm:pt-0 space-y-4 text-sm text-slate-600">
         <p className="leading-relaxed">
           Use this option when you manage your own Meta app or a System User token. Pingloom
-          auto-detects your WABA ID from the phone number and encrypts the token in your tenant
+          auto-detects your WABA ID from the token when possible and encrypts it in your tenant
           vault.
         </p>
         <ul className="space-y-1.5 pl-4 text-xs text-slate-500 list-disc">
@@ -1200,6 +1200,10 @@ export function WhatsAppAccountsPage() {
                     }
                     placeholder="Auto-detected from the phone number if left blank"
                   />
+                  <p className="text-xs text-slate-500">
+                    Leave blank to auto-detect. If detection fails, enter it manually from Business
+                    Manager &gt; Accounts &gt; WhatsApp Business Accounts.
+                  </p>
                 </div>
 
                 <div className="space-y-1.5">
